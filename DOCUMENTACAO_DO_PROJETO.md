@@ -58,7 +58,7 @@ Cada sorteio registra um snapshot do prêmio configurado. Alterar as configuraç
 Configurações:
 - Link do chat Twitch (por exemplo `https://www.twitch.tv/popout/canal/chat`); o app extrai o nome do canal.
 - O Client ID público da aplicação Public é fixado internamente em `src/twitch.ts`; não existe campo para digitá-lo na interface.
-- A conta Twitch fixa do bot é `devxtst`; o app rejeita autorização feita por outra conta.
+- Cada usuário autoriza a própria conta Twitch; o app não exige nem fixa a conta `devxtst`.
 - Palavra-chave, padrão `!sorteio`.
 - Opção **Aceitar qualquer mensagem no chat**.
 
@@ -85,7 +85,7 @@ A aplicação Public e seu Client ID já estão configurados no código do proje
 
 Para desenvolvimento local, registrar `http://localhost:5173/` em OAuth Redirect URLs. Para a implantação, adicionar também a URL HTTPS exata fornecida pela Vercel, por exemplo `https://seu-projeto.vercel.app/`. É necessário abrir o painel pelo mesmo domínio/porta/caminho cadastrado como Redirect URL.
 
-A autorização deve ser feita pela conta fixa `devxtst`. O app valida o login recebido e rejeita outra conta. O token é validado após a autorização e de hora em hora.
+Cada streamer ou organizador autoriza a própria conta Twitch. O login retornado é exibido no painel, mas não há uma conta fixa exigida. O token é validado após a autorização e de hora em hora.
 
 ### Escopo e leitura
 
@@ -103,7 +103,7 @@ Fluxo atual:
 9. Usar o ID Twitch para deduplicar participantes e confirmar o ganhador.
 10. Validar o token periodicamente; token inválido encerra o socket e requer nova autorização.
 
-A conta fixa `devxtst` precisa conseguir entrar no chat do canal. O streamer não precisa autorizar o app nem conceder permissão para enviar mensagens. O app pede somente leitura e não envia mensagens.
+A conta que autorizou o app precisa conseguir entrar no chat do canal. Para uso por terceiros, cada streamer conecta a própria conta (ou uma conta que já possa participar daquele chat). O app pede somente leitura e não envia mensagens.
 
 ### Link popout
 
@@ -212,7 +212,7 @@ Cada resultado deve guardar número do sorteio, ID Twitch, nome, condição SUB,
 - Backup/restauração.
 - Persistência durável de token OAuth ou renovação sem nova autorização.
 - Reconexão automática do EventSub após queda ou `session_reconnect`.
-- Teste ponta a ponta com a conta `devxtst` e um canal real.
+- Teste ponta a ponta com uma conta de streamer e um canal real.
 - Testes automatizados das regras e fluxo Twitch.
 - Auditoria persistente de remoções, desbloqueios e anulações.
 - Overlay OBS.
@@ -292,7 +292,7 @@ O projeto pode ser publicado como frontend Vite:
 - Importar o repositório `erikshxdev/PIW-Sorteios` na Vercel.
 - Preset: Vite; Build Command: `npm run build`; Output Directory: `dist`.
 - Depois do primeiro deploy, adicionar o domínio HTTPS de produção da Vercel como OAuth Redirect URL na aplicação Twitch, mantendo também `http://localhost:5173/` para desenvolvimento.
-- A autorização deve ser feita por `devxtst`.
+- Cada usuário autoriza a própria conta Twitch, sem compartilhar credenciais entre usuários.
 
 Nesta versão, o navegador mantém a conexão EventSub WebSocket e o `localStorage` guarda participantes, configurações e histórico. A página deve permanecer aberta para receber mensagens; os dados não são compartilhados entre dispositivos e não existe banco remoto configurado. Para persistência centralizada, a próxima etapa é implementar uma API server-side e conectá-la a um Postgres, mantendo a credencial do banco apenas no servidor.
 
