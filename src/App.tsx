@@ -701,9 +701,3 @@ export default function App() {
   );
 }
 
-function typeLabel(type: PrizeType): string {
-  if (type === "KK") return "KK";
-  if (type === "DD") return "Diamantes";
-  if (type === "POKEMON") return "Pokémon";
-  return "Item";
-}
