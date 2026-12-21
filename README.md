@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Abra o endereço local exibido pelo Vite, normalmente `http://127.0.0.1:5173/` ou `http://localhost:5173/`.
+Abra o painel por `http://localhost:5173/`. O servidor local foi configurado para usar esse endereço.
 
 Verifique a compilação com:
 
@@ -54,9 +54,7 @@ A integração usa **OAuth Authorization Code com PKCE** e **EventSub WebSocket*
 
 1. Acesse o [Twitch Developer Console](https://dev.twitch.tv/console/apps) e crie uma aplicação.
 2. Escolha o tipo de cliente **Public**.
-3. Em **OAuth Redirect URLs**, cadastre exatamente o endereço que será usado para abrir o painel. É útil cadastrar os dois:
-   - `http://localhost:5173/`
-   - `http://127.0.0.1:5173/`
+3. Em **OAuth Redirect URLs**, cadastre `http://localhost:5173/`. Para desenvolvimento local, a Twitch permite HTTP em `localhost`; não use `127.0.0.1` nem `https` nesse endereço.
 4. Copie o **Client ID** da aplicação. Não crie nem cole Client Secret no PIW Sorteios.
 5. Abra o PIW Sorteios pelo mesmo endereço que cadastrou, preencha o Client ID e o link do chat, por exemplo `https://www.twitch.tv/popout/nome_do_canal/chat`.
 6. Configure a palavra-chave (padrão `!sorteio`) ou marque **Aceitar qualquer mensagem no chat**.
