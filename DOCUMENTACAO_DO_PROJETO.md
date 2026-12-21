@@ -83,9 +83,7 @@ A integração está separada em `src/twitch.ts` e usa **OAuth Authorization Cod
 O proprietário precisa criar sua aplicação no [Twitch Developer Console](https://dev.twitch.tv/console/apps):
 
 1. Escolher o tipo **Public** (fluxo PKCE).
-2. Em OAuth Redirect URLs, registrar exatamente o endereço de origem usado para abrir o painel. Exemplos:
-   - `http://localhost:5173/`
-   - `http://127.0.0.1:5173/`
+2. Em OAuth Redirect URLs, registrar `http://localhost:5173/`. Para testes locais, a Twitch permite HTTP em `localhost`; não usar `127.0.0.1` nem `https` nesse endereço.
 3. Copiar o **Client ID** para o painel.
 4. Não criar nem fornecer Client Secret para esse fluxo.
 
@@ -264,7 +262,7 @@ npm run dev
 npm run build
 ```
 
-O Vite costuma servir em `http://127.0.0.1:5173/` ou `http://localhost:5173/`. O Redirect URL da Twitch deve corresponder exatamente ao endereço utilizado.
+O Vite está configurado para servir em `http://localhost:5173/`. O Redirect URL da Twitch deve corresponder exatamente a esse endereço.
 
 Atualizar a cópia local:
 
