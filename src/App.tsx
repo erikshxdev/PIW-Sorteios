@@ -98,6 +98,13 @@ function formatPrize(type: PrizeType, amount: string, description: string): stri
   if (type === "KK" || type === "DD") return formatNumber(Number(amount)) + " " + type;
   return "1x " + (description.trim() || (type === "POKEMON" ? "Pokémon" : "Item"));
 }
+function typeLabel(type: PrizeType): string {
+  if (type === "KK") return "KK";
+  if (type === "DD") return "Diamantes";
+  if (type === "POKEMON") return "Pokémon";
+  return "Item";
+}
+
 function blocked(participant: Participant, round: number): boolean {
   return participant.returnRound !== null && participant.returnRound > round;
 }
