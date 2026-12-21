@@ -434,12 +434,26 @@ export default function App() {
         const joinedAt = new Date().toISOString();
         setData((previous) => {
           const existing = previous.participants.find((person) => person.id === participantId);
+          const manualMatch = previous.participants.find((person) =>
+            !person.twitchUserId &&
+            person.name.trim().toLocaleLowerCase("pt-BR") === message.username.trim().toLocaleLowerCase("pt-BR"),
+          );
           if (existing) {
             return {
               ...previous,
               participants: previous.participants.map((person) =>
                 person.id === participantId
                   ? { ...person, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
+                  : person,
+              ),
+            };
+          }
+          if (manualMatch) {
+            return {
+              ...previous,
+              participants: previous.participants.map((person) =>
+                person.id === manualMatch.id
+                  ? { ...person, id: participantId, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
                   : person,
               ),
             };
