@@ -1,3 +1,7 @@
+// Twitch Client IDs are public identifiers and are intentionally embedded in this browser app.
+export const TWITCH_CLIENT_ID = "1covv08i18buacauk3j8ydgiyzudwq";
+export const TWITCH_BOT_LOGIN = "devxtst";
+
 export interface TwitchIdentity {
   userId: string;
   login: string;
