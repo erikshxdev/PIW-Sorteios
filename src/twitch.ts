@@ -15,6 +15,12 @@ export interface TwitchChatMessage {
   text: string;
 }
 
+export interface TwitchChannel {
+  id: string;
+  login: string;
+  displayName: string;
+}
+
 const STATE_KEY = "piw-sorteios:twitch-oauth-state";
 const VERIFIER_KEY = "piw-sorteios:twitch-oauth-verifier";
 const REDIRECT_KEY = "piw-sorteios:twitch-oauth-redirect";
@@ -31,13 +37,13 @@ function randomUrlSafe(length = 32): string {
   return base64Url(bytes);
 }
 
-function decodeTag(value: string): string {
-  return value
-    .replace(/\\s/g, " ")
-    .replace(/\\:/g, ";")
-    .replace(/\\\\/g, "\\")
-    .replace(/\\r/g, "\r")
-    .replace(/\\n/g, "\n");
+async function responseError(response: Response): Promise<string> {
+  try {
+    const data = await response.json() as { message?: string; error?: string; error_description?: string };
+    return data.message ?? data.error_description ?? data.error ?? ("Twitch respondeu HTTP " + response.status + ".");
+  } catch {
+    return "Twitch respondeu HTTP " + response.status + ".";
+  }
 }
 
 export function extractTwitchChannel(chatUrl: string): string | null {
@@ -77,7 +83,7 @@ export async function beginTwitchAuthorization(clientId: string): Promise<void> 
     response_type: "code",
     client_id: clientId.trim(),
     redirect_uri: redirectUri,
-    scope: "chat:read",
+    scope: "user:read:chat",
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -129,20 +135,19 @@ export async function completeTwitchAuthorization(
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
+  if (!tokenResponse.ok) throw new Error(await responseError(tokenResponse));
   const tokenData = await tokenResponse.json() as {
     access_token?: string;
     expires_in?: number;
-    error?: string;
-    message?: string;
   };
 
-  if (!tokenResponse.ok || !tokenData.access_token) {
-    throw new Error(tokenData.message ?? tokenData.error ?? "Não foi possível obter autorização da Twitch.");
+  if (!tokenData.access_token) {
+    throw new Error("A Twitch não retornou um token de acesso.");
   }
 
   const identity = await validateTwitchToken(tokenData.access_token);
-  if (!identity.scopes.includes("chat:read")) {
-    throw new Error("A autorização não concedeu a permissão chat:read. Desconecte e autorize novamente.");
+  if (!identity.scopes.includes("user:read:chat")) {
+    throw new Error("A autorização não concedeu user:read:chat. Autorize novamente.");
   }
 
   window.history.replaceState({}, document.title, currentUrl.pathname);
@@ -183,88 +188,154 @@ export async function validateTwitchToken(accessToken: string): Promise<{
   };
 }
 
-export function connectTwitchChat(
+export async function getTwitchChannel(
+  clientId: string,
   accessToken: string,
-  login: string,
-  channel: string,
+  channelLogin: string,
+): Promise<TwitchChannel> {
+  const params = new URLSearchParams({ login: channelLogin.toLowerCase() });
+  const response = await fetch("https://api.twitch.tv/helix/users?" + params.toString(), {
+    headers: {
+      "Client-Id": clientId,
+      Authorization: "Bearer " + accessToken,
+    },
+  });
+  if (!response.ok) throw new Error(await responseError(response));
+
+  const data = await response.json() as {
+    data?: Array<{ id: string; login: string; display_name: string }>;
+  };
+  const channel = data.data?.[0];
+  if (!channel?.id) {
+    throw new Error("Não encontrei esse canal na Twitch. Confira o link do chat.");
+  }
+  return {
+    id: channel.id,
+    login: channel.login,
+    displayName: channel.display_name,
+  };
+}
+
+export function connectTwitchEventSub(
+  accessToken: string,
+  clientId: string,
+  readerUserId: string,
+  broadcasterUserId: string,
+  channelLogin: string,
   onMessage: (message: TwitchChatMessage) => void,
   onStatus: (status: string) => void,
 ): WebSocket {
-  const socket = new WebSocket("wss://irc-ws.chat.twitch.tv:443");
+  const socket = new WebSocket("wss://eventsub.wss.twitch.tv/ws");
+  const seenMessages = new Set<string>();
 
   socket.addEventListener("open", () => {
-    onStatus("Autenticando na Twitch...");
-    socket.send("CAP REQ :twitch.tv/tags twitch.tv/commands\r\n");
-    socket.send("PASS oauth:" + accessToken + "\r\n");
-    socket.send("NICK " + login.toLowerCase() + "\r\n");
+    onStatus("Conectando ao EventSub da Twitch...");
   });
 
   socket.addEventListener("message", (event: MessageEvent<string>) => {
-    const payload = String(event.data ?? "");
-    payload.split(/\r\n/).filter(Boolean).forEach((line) => {
-      if (line.startsWith("PING ")) {
-        socket.send("PONG " + line.slice(5) + "\r\n");
+    let envelope: {
+      metadata?: { message_type?: string; message_id?: string };
+      payload?: {
+        session?: { id?: string; reconnect_url?: string | null };
+        subscription?: { status?: string };
+        event?: {
+          chatter_user_id?: string | null;
+          chatter_user_name?: string | null;
+          chatter_is_anonymous?: boolean;
+          message?: { text?: string };
+          badges?: Array<{ set_id?: string }>;
+        };
+      };
+    };
+    try {
+      envelope = JSON.parse(String(event.data ?? "")) as typeof envelope;
+    } catch {
+      return;
+    }
+
+    const messageType = envelope.metadata?.message_type;
+    if (messageType === "session_welcome") {
+      const sessionId = envelope.payload?.session?.id;
+      if (!sessionId) {
+        onStatus("A Twitch abriu uma sessão inválida de EventSub.");
+        socket.close();
         return;
       }
 
-      if (line.includes(" 001 ")) {
-        socket.send("JOIN #" + channel.toLowerCase() + "\r\n");
-        onStatus("Conectado ao chat #" + channel.toLowerCase());
-        return;
-      }
+      const requestBody = {
+        type: "channel.chat.message",
+        version: "1",
+        condition: {
+          broadcaster_user_id: broadcasterUserId,
+          user_id: readerUserId,
+        },
+        transport: {
+          method: "websocket",
+          session_id: sessionId,
+        },
+      };
 
-      if (
-        line.includes(" 464 ") ||
-        /login authentication failed|improperly formatted auth/i.test(line)
-      ) {
-        onStatus("A Twitch recusou a autenticação. Confira a conta e a permissão chat:read.");
-        return;
-      }
-      if (/you are banned from this channel|not allowed to join this channel/i.test(line)) {
-        onStatus("A conta autorizada não tem permissão para entrar nesse chat.");
-        return;
-      }
-
-      const commandIndex = line.indexOf(" PRIVMSG ");
-      if (!line.startsWith("@") || commandIndex < 0) return;
-
-      const tagEnd = line.indexOf(" ");
-      const messageStart = line.indexOf(" :", commandIndex);
-      if (tagEnd < 0 || messageStart < 0) return;
-
-      const tags: Record<string, string> = {};
-      line.slice(1, tagEnd).split(";").forEach((entry) => {
-        const separator = entry.indexOf("=");
-        const key = separator >= 0 ? entry.slice(0, separator) : entry;
-        const value = separator >= 0 ? entry.slice(separator + 1) : "";
-        tags[key] = decodeTag(value);
+      void fetch("https://api.twitch.tv/helix/eventsub/subscriptions", {
+        method: "POST",
+        headers: {
+          "Client-Id": clientId,
+          Authorization: "Bearer " + accessToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      }).then(async (response) => {
+        if (!response.ok) throw new Error(await responseError(response));
+        onStatus("Conectado ao chat #" + channelLogin.toLowerCase());
+      }).catch((error: unknown) => {
+        onStatus(error instanceof Error ? error.message : "Não foi possível assinar as mensagens do chat.");
+        socket.close();
       });
+      return;
+    }
 
-      const userId = tags["user-id"];
-      if (!userId) return;
+    if (messageType === "session_keepalive") return;
 
-      const prefix = line.slice(tagEnd + 1, commandIndex);
-      const prefixMatch = prefix.match(/^:([^!]+)!/);
-      const username = tags["display-name"] || prefixMatch?.[1] || "Twitch user";
-      const badgeNames = (tags.badges ?? "").split(",").map((badge) => badge.split("/")[0]);
-      const isSub = tags.subscriber === "1" ||
-        badgeNames.includes("subscriber") ||
-        badgeNames.includes("founder");
+    if (messageType === "session_reconnect") {
+      onStatus("A Twitch solicitou reconexão. Conecte o chat novamente.");
+      socket.close();
+      return;
+    }
 
-      onMessage({
-        userId,
-        username,
-        isSub,
-        text: line.slice(messageStart + 2),
-      });
-    });
+    if (messageType === "revocation") {
+      const status = envelope.payload?.subscription?.status ?? "revogada";
+      onStatus("A Twitch revogou a leitura do chat (" + status + "). Reconecte para tentar novamente.");
+      socket.close();
+      return;
+    }
+
+    if (messageType !== "notification") return;
+
+    const eventMessageId = envelope.metadata?.message_id;
+    if (eventMessageId && seenMessages.has(eventMessageId)) return;
+    if (eventMessageId) {
+      seenMessages.add(eventMessageId);
+      if (seenMessages.size > 5000) seenMessages.clear();
+    }
+
+    const chatEvent = envelope.payload?.event;
+    const userId = chatEvent?.chatter_user_id;
+    const username = chatEvent?.chatter_user_name;
+    const text = chatEvent?.message?.text ?? "";
+    if (!userId || !username || chatEvent?.chatter_is_anonymous || !text.trim()) return;
+
+    const badges = chatEvent?.badges ?? [];
+    const isSub = badges.some((badge) =>
+      badge.set_id === "subscriber" || badge.set_id === "founder",
+    );
+
+    onMessage({ userId, username, isSub, text });
   });
 
   socket.addEventListener("error", () => {
-    onStatus("Falha ao conectar ao chat da Twitch.");
+    onStatus("Falha na conexão EventSub da Twitch.");
   });
-  socket.addEventListener("close", () => {
-    onStatus("Chat da Twitch desconectado.");
+  socket.addEventListener("close", (event: CloseEvent) => {
+    if (event.code !== 1000) onStatus("Conexão EventSub encerrada. Clique para reconectar.");
   });
 
   return socket;
