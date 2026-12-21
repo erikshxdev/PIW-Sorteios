@@ -93,6 +93,9 @@ export async function completeTwitchAuthorization(
   const oauthError = currentUrl.searchParams.get("error");
 
   if (oauthError) {
+    sessionStorage.removeItem(STATE_KEY);
+    sessionStorage.removeItem(VERIFIER_KEY);
+    sessionStorage.removeItem(REDIRECT_KEY);
     const description = currentUrl.searchParams.get("error_description") ?? oauthError;
     throw new Error("A Twitch não autorizou a conexão: " + description);
   }
@@ -210,8 +213,15 @@ export function connectTwitchChat(
         return;
       }
 
-      if (line.includes("  NOTICE ") || line.includes(" 464 ")) {
+      if (
+        line.includes(" 464 ") ||
+        /login authentication failed|improperly formatted auth/i.test(line)
+      ) {
         onStatus("A Twitch recusou a autenticação. Confira a conta e a permissão chat:read.");
+        return;
+      }
+      if (/you are banned from this channel|not allowed to join this channel/i.test(line)) {
+        onStatus("A conta autorizada não tem permissão para entrar nesse chat.");
         return;
       }
 
