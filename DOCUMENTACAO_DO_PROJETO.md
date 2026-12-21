@@ -107,7 +107,7 @@ Fluxo atual:
 9. Usar o ID Twitch para deduplicar participantes e confirmar o ganhador.
 10. Validar o token periodicamente; token inválido encerra o socket e requer nova autorização.
 
-A conta autorizada precisa poder ler/participar do chat do canal. Usar a conta do próprio streamer é uma opção adequada; não é obrigatório criar uma conta separada de bot para este primeiro teste.
+A conta autorizada precisa conseguir entrar no chat do canal. Usar a própria conta do streamer é a opção mais simples, mas outra conta que consiga participar do chat também pode ser autorizada. Não é obrigatório criar uma conta separada de bot para este primeiro teste.
 
 ### Link popout
 
