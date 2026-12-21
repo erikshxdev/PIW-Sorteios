@@ -856,7 +856,8 @@ export default function App() {
                   onChange={(event) => updateSettings({ twitchClientId: event.target.value.trim() })}
                   placeholder="Cole o Client ID aqui"
                 />
-                <small className="help-text">Crie uma aplicação Twitch do tipo Public e cadastre o endereço local mostrado no guia. Não use nem compartilhe Client Secret.</small>
+                <small className="help-text">Atenção: este campo NÃO recebe seu usuário Twitch (ex.: devxtst). Ele recebe o Client ID de uma aplicação criada no Developer Console. Crie uma aplicação do tipo Public, cadastre exatamente http://127.0.0.1:5173/ como Redirect URL e copie o Client ID na opção Manage. Não use nem compartilhe Client Secret.</small>
+                <a className="chat-open-link" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noreferrer">Abrir Twitch Developer Console</a>
               </div>
               <div className="field">
                 <label htmlFor="entry-keyword">Palavra-chave para entrar</label>
