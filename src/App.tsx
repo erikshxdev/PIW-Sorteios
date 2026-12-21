@@ -130,6 +130,8 @@ function makeInitialState(): AppState {
 
 function loadState(): AppState {
   try {
+    // The previous key contained only demonstration names and seeded results.
+    localStorage.removeItem("piw-sorteios-demo-v2");
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppState>;
