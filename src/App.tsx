@@ -202,7 +202,7 @@ export default function App() {
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase();
     return data.participants
-      .filter((person) => showBlocked ? blocked(person, round) : true)
+      .filter((person) => showBlocked ? blocked(person, round) : !blocked(person, round))
       .filter((person) => !query || person.name.toLowerCase().includes(query))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [data.participants, search, showBlocked, round]);
@@ -589,13 +589,13 @@ export default function App() {
 
             <div className="panel participants-panel">
                 <div className="panel-title participant-title">
-                  <div><span className="eyebrow">LISTA DE INSCRITOS</span><h2>Participantes <span className="count">{data.participants.length}</span></h2></div>
+                  <div><span className="eyebrow">LISTA DE INSCRITOS</span><h2>Participantes <span className="count">{data.participants.length - blockedPeople.length}</span></h2></div>
                   <button className="add-button" type="button" onClick={addPerson}><Plus size={15} /> Adicionar</button>
                 </div>
                 <div className="list-tools">
                   <div className="search-field"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar participante..." /></div>
                   <button className={showBlocked ? "filter-button active" : "filter-button"} type="button" onClick={() => setShowBlocked((value) => !value)}>
-                    {showBlocked ? "Em pausa" : "Todos"}
+                    {showBlocked ? "Em pausa" : "Ativos"}
                   </button>
                 </div>
                 <div className="participant-list">
@@ -603,7 +603,7 @@ export default function App() {
                     <div className="empty-state"><Users size={25} /><strong>Nenhum participante</strong><small>Adicione alguém ou restaure os dados de teste.</small></div>
                   )}
                 </div>
-                <div className="list-footer"><span>{filteredPeople.length} de {data.participants.length} participantes</span><button type="button" onClick={clearParticipants}><Trash2 size={13} /> Limpar lista</button></div>
+                <div className="list-footer"><span>{filteredPeople.length} de {showBlocked ? blockedPeople.length : data.participants.length - blockedPeople.length} participantes</span><button type="button" onClick={clearParticipants}><Trash2 size={13} /> Limpar lista</button></div>
               </div>
 
               <div className="panel blocked-panel">
