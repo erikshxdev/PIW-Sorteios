@@ -758,7 +758,7 @@ export default function App() {
                 </div>
                 <div className="participant-list">
                   {filteredPeople.length ? filteredPeople.map(participantRow) : (
-                    <div className="empty-state"><Users size={25} /><strong>Nenhum participante</strong><small>Adicione alguém ou restaure os dados de teste.</small></div>
+                    <div className="empty-state"><Users size={25} /><strong>Nenhum participante</strong><small>Adicione alguém ou conecte o chat da Twitch.</small></div>
                   )}
                 </div>
                 <div className="list-footer"><span>{filteredPeople.length} de {showBlocked ? blockedPeople.length : data.participants.length - blockedPeople.length} participantes</span><button type="button" onClick={clearParticipants}><Trash2 size={13} /> Limpar lista</button></div>
