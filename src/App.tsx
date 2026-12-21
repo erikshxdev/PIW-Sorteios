@@ -777,6 +777,7 @@ export default function App() {
               </div>
 
               <div className="prize-preview"><span>Prêmio deste sorteio</span><strong>{formatPrize(data.settings.prizeType, data.settings.amount, data.settings.description)}</strong></div>
+              {!twitchConnected && <small className="help-text draw-connect-hint">Conecte o chat da Twitch antes de iniciar um sorteio.</small>}
               <button className="draw-button" type="button" onClick={() => startDraw()} disabled={!twitchConnected || eligible.length === 0 || stage === "drawing" || stage === "waiting"}>
                 <Dices size={18} /> Sortear ganhador <ChevronRight size={17} />
               </button>
@@ -863,7 +864,7 @@ export default function App() {
             <div className="twitch-actions">
               <div>
                 <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
-                <small>Use a conta do dono do canal (ou um moderador) para autorizar apenas a leitura do chat.</small>
+                <small>Use uma conta Twitch que consiga entrar no chat do canal; a conta do streamer é a opção mais simples.</small>
               </div>
               <div className="twitch-buttons">
                 <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
