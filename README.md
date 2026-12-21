@@ -55,7 +55,8 @@ A integração usa **OAuth Authorization Code com PKCE** e **EventSub WebSocket*
 1. A aplicação Twitch já está configurada no código do PIW Sorteios como cliente **Public**. O Client ID é um identificador público fixado internamente; por isso não existe campo para digitá-lo no painel.
 2. Em **OAuth Redirect URLs**, mantenha `http://localhost:5173/` para desenvolvimento local. Não use `127.0.0.1` nem `https` nesse endereço local.
 3. Abra o PIW Sorteios por `http://localhost:5173/` e informe o link do chat, por exemplo `https://www.twitch.tv/popout/nome_do_canal/chat`.
-4. Clique em **Conectar com Twitch**. A autorização deve ser feita pela conta fixa do bot `devxtst`; o app rejeita outra conta para evitar usar sua conta pessoal por engano.
+4. Ajuste a palavra-chave no painel de conexão, se necessário. A opção **Aceitar qualquer mensagem no chat** fica na coluna **NOVO SORTEIO → Prêmio e regras**.
+5. Clique em **Conectar com Twitch**. A autorização deve ser feita pela conta fixa do bot `devxtst`; o app rejeita outra conta para evitar usar sua conta pessoal por engano.
 5. O bot precisa conseguir entrar no chat do canal. O streamer não precisa autorizar o PIW Sorteios nem conceder permissão para enviar mensagens.
 
 Não crie nem configure Client Secret: o fluxo usa OAuth PKCE para cliente Public.
