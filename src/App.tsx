@@ -440,10 +440,24 @@ export default function App() {
           const shouldJoin = settings.anyMessageJoins
             ? normalizedMessage.length > 0
             : normalizedKeyword.length > 0 && normalizedMessage === normalizedKeyword;
-          if (!shouldJoin) return;
-
           const participantId = "twitch:" + message.userId;
           const joinedAt = new Date().toISOString();
+
+          if (!shouldJoin) {
+            setData((previous) => {
+              if (!previous.participants.some((person) => person.id === participantId)) return previous;
+              return {
+                ...previous,
+                participants: previous.participants.map((person) =>
+                  person.id === participantId
+                    ? { ...person, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
+                    : person,
+                ),
+              };
+            });
+            return;
+          }
+
           setData((previous) => {
             const existing = previous.participants.find((person) => person.id === participantId);
             const manualMatch = previous.participants.find((person) =>
