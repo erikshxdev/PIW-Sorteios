@@ -52,15 +52,13 @@ npm install
 
 A integração usa **OAuth Authorization Code com PKCE** e **EventSub WebSocket**. O aplicativo pede somente a permissão de leitura `user:read:chat`; não pede `Client Secret` nem permissão para enviar mensagens no chat.
 
-1. Acesse o [Twitch Developer Console](https://dev.twitch.tv/console/apps) e crie uma aplicação.
-2. Escolha o tipo de cliente **Public**.
-3. Em **OAuth Redirect URLs**, cadastre `http://localhost:5173/`. Para desenvolvimento local, a Twitch permite HTTP em `localhost`; não use `127.0.0.1` nem `https` nesse endereço.
-4. Copie o **Client ID** da aplicação. Não crie nem cole Client Secret no PIW Sorteios.
-5. Abra o PIW Sorteios pelo mesmo endereço que cadastrou, preencha o Client ID e o link do chat, por exemplo `https://www.twitch.tv/popout/nome_do_canal/chat`.
-6. Configure a palavra-chave (padrão `!sorteio`) ou marque **Aceitar qualquer mensagem no chat**.
-7. Clique em **Conectar com Twitch** e autorize a permissão de leitura do chat.
+1. A aplicação Twitch já está configurada no código do PIW Sorteios como cliente **Public**. O Client ID é um identificador público fixado internamente; por isso não existe campo para digitá-lo no painel.
+2. Em **OAuth Redirect URLs**, mantenha `http://localhost:5173/` para desenvolvimento local. Não use `127.0.0.1` nem `https` nesse endereço local.
+3. Abra o PIW Sorteios por `http://localhost:5173/` e informe o link do chat, por exemplo `https://www.twitch.tv/popout/nome_do_canal/chat`.
+4. Clique em **Conectar com Twitch**. A autorização deve ser feita pela conta fixa do bot `devxtst`; o app rejeita outra conta para evitar usar sua conta pessoal por engano.
+5. O bot precisa conseguir entrar no chat do canal. O streamer não precisa autorizar o PIW Sorteios nem conceder permissão para enviar mensagens.
 
-A conta Twitch autorizada precisa conseguir entrar no chat do canal. A conta do próprio streamer é a opção mais simples, mas outra conta com acesso ao chat também pode ser autorizada; não é obrigatório criar uma conta de bot separada.
+Não crie nem configure Client Secret: o fluxo usa OAuth PKCE para cliente Public.
 
 O link popout é usado para identificar o canal e oferecer a abertura do chat em outra aba. O aplicativo não tenta ler o conteúdo do popout dentro de um iframe; as mensagens chegam pelo EventSub oficial.
 
@@ -78,9 +76,22 @@ O fluxo OAuth/PKCE, a consulta do ID do canal, a assinatura EventSub `channel.ch
 
 O token de acesso permanece em memória e é validado de hora em hora. Ao recarregar a página, será necessário conectar novamente. A reconexão após uma interrupção EventSub é manual nesta versão.
 
+## Publicar na Vercel
+
+O projeto é um frontend Vite e pode ser implantado pela integração Git:
+1. Importe o repositório `erikshxdev/PIW-Sorteios` na Vercel.
+2. Use o preset **Vite**. O comando de build é `npm run build` e a pasta de saída é `dist` (normalmente detectados automaticamente).
+3. Depois do primeiro deploy, copie o domínio de produção atribuído pela Vercel.
+4. No Twitch Developer Console, adicione como OAuth Redirect URL o endereço exato de produção, por exemplo `https://seu-projeto.vercel.app/`. Mantenha também `http://localhost:5173/` para testes locais.
+5. Abra o domínio de produção, entre na Twitch como `devxtst` e conecte o chat.
+
+A conexão EventSub desta versão é mantida pelo navegador. A página precisa permanecer aberta para continuar recebendo mensagens. Os participantes, configurações e histórico ainda ficam no `localStorage` daquele navegador; hospedar o frontend na Vercel não cria um banco de dados nem sincroniza os dados entre dispositivos.
+
+A Vercel Hobby é gratuita, mas seus termos restringem esse plano a uso pessoal ou não comercial. Confira os [termos atuais da Vercel](https://vercel.com/legal/terms) antes de usar o painel em uma atividade comercial.
+
 ## Limitações conhecidas
 
-- O Client ID precisa ser criado pelo proprietário da aplicação Twitch e configurado localmente.
+- O Client ID público está fixo no código e não aparece como campo na interface; como todo Client ID de aplicação Public, ele continua visível no JavaScript entregue ao navegador.
 - O fluxo Twitch ainda não foi validado ponta a ponta com um canal real.
 - O token não é persistido e a reconexão EventSub ainda é manual.
 - Participantes e histórico ainda são salvos no localStorage. SQLite, backup e persistência independente do navegador ainda não foram implementados.
