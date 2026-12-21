@@ -192,6 +192,7 @@ export default function App() {
   );
   const eligible = useMemo(
     () => data.participants.filter((person) =>
+      Boolean(person.twitchUserId) &&
       !blocked(person, round) &&
       !excludedThisRound.includes(person.id) &&
       (!data.settings.subsOnly || person.isSub),
@@ -283,6 +284,7 @@ export default function App() {
   const startDraw = (excluded = excludedThisRound) => {
     if (stage === "drawing" || stage === "waiting") return;
     const pool = data.participants.filter((person) =>
+      Boolean(person.twitchUserId) &&
       !blocked(person, round) &&
       !excluded.includes(person.id) &&
       (!data.settings.subsOnly || person.isSub),
@@ -668,7 +670,9 @@ export default function App() {
             {person.isSub && <span className="sub-badge"><Crown size={11} /> SUB</span>}
           </div>
           <small className={isOnPause ? "pause-text" : ""}>
-            {isOnPause ? "Retorna no sorteio #" + String(person.returnRound).padStart(2, "0") : "Participando"}
+            {isOnPause
+              ? "Retorna no sorteio #" + String(person.returnRound).padStart(2, "0")
+              : person.twitchUserId ? "Inscrito pelo chat" : "Aguardando identificação no chat"}
           </small>
         </div>
         <button className="remove-button" type="button" title={"Remover " + person.name} aria-label={"Remover " + person.name} onClick={() => removePerson(person.id)}>
@@ -773,7 +777,7 @@ export default function App() {
               </div>
 
               <div className="prize-preview"><span>Prêmio deste sorteio</span><strong>{formatPrize(data.settings.prizeType, data.settings.amount, data.settings.description)}</strong></div>
-              <button className="draw-button" type="button" onClick={() => startDraw()} disabled={eligible.length === 0 || stage === "drawing" || stage === "waiting"}>
+              <button className="draw-button" type="button" onClick={() => startDraw()} disabled={!twitchConnected || eligible.length === 0 || stage === "drawing" || stage === "waiting"}>
                 <Dices size={18} /> Sortear ganhador <ChevronRight size={17} />
               </button>
               <button className="undo-button" type="button" onClick={undoLastDraw} disabled={!data.winners.length}><History size={14} /> Desfazer último sorteio</button>
@@ -859,7 +863,7 @@ export default function App() {
             <div className="twitch-actions">
               <div>
                 <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
-                <small>O chat só será lido depois de conectar uma conta Twitch com permissão de leitura.</small>
+                <small>Use a conta do dono do canal (ou um moderador) para autorizar apenas a leitura do chat.</small>
               </div>
               <div className="twitch-buttons">
                 <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
