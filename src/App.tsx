@@ -6,6 +6,8 @@ import {
 import {
   beginTwitchAuthorization,
   completeTwitchAuthorization,
+  TWITCH_BOT_LOGIN,
+  TWITCH_CLIENT_ID,
   connectTwitchEventSub,
   extractTwitchChannel,
   getTwitchChannel,
@@ -51,7 +53,6 @@ interface Settings {
   manualSpinDuration: string;
   cooldownRounds: number;
   twitchChatUrl: string;
-  twitchClientId: string;
   keyword: string;
   anyMessageJoins: boolean;
 }
@@ -122,7 +123,6 @@ function makeInitialState(): AppState {
       manualSpinDuration: "120",
       cooldownRounds: 3,
       twitchChatUrl: "",
-      twitchClientId: "",
       keyword: "!sorteio",
       anyMessageJoins: false,
     },
@@ -414,13 +414,12 @@ export default function App() {
     setTwitchStatus("Localizando o canal na Twitch...");
 
     try {
-      const clientId = dataRef.current.settings.twitchClientId.trim();
-      const channelInfo = await getTwitchChannel(clientId, session.accessToken, channel);
+      const channelInfo = await getTwitchChannel(TWITCH_CLIENT_ID, session.accessToken, channel);
       setTwitchStatus("Conectando ao chat #" + channelInfo.login + "...");
 
       const socket = connectTwitchEventSub(
         session.accessToken,
-        clientId,
+        TWITCH_CLIENT_ID,
         session.userId,
         channelInfo.id,
         channelInfo.login,
@@ -537,10 +536,6 @@ export default function App() {
       setTwitchStatus("Informe um link válido do chat da Twitch.");
       return;
     }
-    if (!data.settings.twitchClientId.trim()) {
-      setTwitchStatus("Informe o Client ID da aplicação Twitch.");
-      return;
-    }
     if (accessToken.current && twitchLogin && twitchUserId) {
       void openTwitchChat({
         accessToken: accessToken.current,
@@ -552,7 +547,7 @@ export default function App() {
     }
     setTwitchStatus("Abrindo autorização da Twitch...");
     try {
-      await beginTwitchAuthorization(data.settings.twitchClientId);
+      await beginTwitchAuthorization(TWITCH_CLIENT_ID);
     } catch (error) {
       setTwitchStatus(error instanceof Error ? error.message : "Não foi possível iniciar a autorização.");
     }
@@ -574,16 +569,12 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if ((!params.has("code") && !params.has("error")) || oauthCallbackHandled.current) return;
     oauthCallbackHandled.current = true;
-    const clientId = data.settings.twitchClientId.trim();
-    if (!clientId) {
-      setTwitchStatus("Informe o Client ID da aplicação Twitch e tente conectar novamente.");
-      window.history.replaceState({}, document.title, window.location.pathname);
-      return;
-    }
-
     setTwitchStatus("Validando autorização da Twitch...");
-    void completeTwitchAuthorization(clientId).then((session) => {
+    void completeTwitchAuthorization(TWITCH_CLIENT_ID).then((session) => {
       if (!session) return;
+      if (session.login.toLowerCase() !== TWITCH_BOT_LOGIN) {
+        throw new Error("A conta autorizada foi " + session.login + ". Para usar o bot do PIW Sorteios, entre na Twitch como " + TWITCH_BOT_LOGIN + " e conecte novamente.");
+      }
       accessToken.current = session.accessToken;
       setTwitchLogin(session.login);
       setTwitchUserId(session.userId);
@@ -849,17 +840,6 @@ export default function App() {
                 )}
               </div>
               <div className="field">
-                <label htmlFor="twitch-client-id">Client ID da aplicação Twitch</label>
-                <input
-                  id="twitch-client-id"
-                  value={data.settings.twitchClientId}
-                  onChange={(event) => updateSettings({ twitchClientId: event.target.value.trim() })}
-                  placeholder="Cole o Client ID aqui"
-                />
-                <small className="help-text">Atenção: este campo NÃO recebe seu usuário Twitch (ex.: devxtst). Ele recebe o Client ID de uma aplicação criada no Developer Console. Crie uma aplicação do tipo Public, cadastre exatamente http://localhost:5173/ como Redirect URL e copie o Client ID na opção Manage. Não use nem compartilhe Client Secret.</small>
-                <a className="chat-open-link" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noreferrer">Abrir Twitch Developer Console</a>
-              </div>
-              <div className="field">
                 <label htmlFor="entry-keyword">Palavra-chave para entrar</label>
                 <input
                   id="entry-keyword"
@@ -879,7 +859,7 @@ export default function App() {
             <div className="twitch-actions">
               <div>
                 <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
-                <small>Use uma conta Twitch que consiga entrar no chat do canal; a conta do streamer é a opção mais simples.</small>
+                <small>O bot fixo é @devxtst. A conta precisa conseguir entrar no chat do canal. O PIW Sorteios apenas lê mensagens e não envia nada ao chat.</small>
               </div>
               <div className="twitch-buttons">
                 <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
