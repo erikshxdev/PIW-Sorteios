@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, CalendarDays, Check, ChevronRight, Clock3, Crown, Dices,
-  Gift, History, Plus, RefreshCw, Search,
-  Star, Trash2, Trophy, Users, Wallet, X,
+  Gift, History, Plus, Search, Star, Trash2, Trophy, Users, Wallet, X,
 } from "lucide-react";
+import {
+  beginTwitchAuthorization,
+  completeTwitchAuthorization,
+  connectTwitchChat,
+  extractTwitchChannel,
+  validateTwitchToken,
+  type TwitchAuthSession,
+  type TwitchChatMessage,
+} from "./twitch";
 
 type PrizeType = "KK" | "DD" | "POKEMON" | "ITEM";
 type View = "draw" | "history";
@@ -11,6 +19,7 @@ type ResultStage = "idle" | "drawing" | "waiting" | "expired";
 
 interface Participant {
   id: string;
+  twitchUserId?: string;
   name: string;
   isSub: boolean;
   returnRound: number | null;
@@ -37,7 +46,13 @@ interface Settings {
   description: string;
   subMultiplier: number;
   subsOnly: boolean;
+  spinDurationOption: string;
+  manualSpinDuration: string;
   cooldownRounds: number;
+  twitchChatUrl: string;
+  twitchClientId: string;
+  keyword: string;
+  anyMessageJoins: boolean;
 }
 interface AppState {
   participants: Participant[];
@@ -59,25 +74,7 @@ interface Candidate {
   deadlineAt: number;
 }
 
-const STORAGE_KEY = "piw-sorteios-demo-v2";
-const names = [
-  "AshKanto", "MistyBR", "BrockStone", "PokeMasterBR", "RedChampion",
-  "BlueOak", "LeafTrainer", "GaryOak", "PikachuKing", "EeveeQueen",
-  "MewBR", "LugiaMaster", "GengarMain", "SnorlaxGG", "DittoBoy",
-  "DragoniteBR", "CharizardX", "BlastoiseBR", "VenusaurFan", "MewtwoHunter",
-  "SylveonLover", "UmbreonNight", "PikaPower", "ArceusBR", "RayquazaGG",
-  "Pokefarm", "ShinyHunter", "KantoPlayer", "JohtoKing", "HoennMaster",
-  "SinnohFan", "UnovaBR", "KalosTrainer", "AlolaSun", "GalarChampion",
-  "PaldeaPlayer", "DittoFarm", "LuckyEgg", "RareCandy", "MasterBall",
-  "Pokebrasil", "FarmadorKK", "DiamanteDD", "PokeNinja", "TeamRocket",
-  "EliteFour", "GymLeader", "WonderTrade", "PokeIdlePro", "LegendaryBR",
-];
-const subs = new Set([
-  "AshKanto", "BrockStone", "PokeMasterBR", "LeafTrainer", "PikachuKing",
-  "EeveeQueen", "LugiaMaster", "DittoBoy", "BlastoiseBR", "MewtwoHunter",
-  "SylveonLover", "RayquazaGG", "JohtoKing", "AlolaSun", "LuckyEgg",
-  "MasterBall", "PokeIdlePro",
-]);
+const STORAGE_KEY = "piw-sorteios-local-v3";
 
 function dateKey(date: Date): string {
   return [
@@ -109,65 +106,49 @@ function blocked(participant: Participant, round: number): boolean {
   return participant.returnRound !== null && participant.returnRound > round;
 }
 
-function makeDemoState(): AppState {
-  const now = Date.now();
-  const today = dateKey(new Date());
-  const participants = names.map((name, index): Participant => ({
-    id: "demo-" + String(index + 1).padStart(2, "0"),
-    name,
-    isSub: subs.has(name),
-    returnRound: name === "MewBR" ? 6 : name === "LugiaMaster" ? 8 : name === "EeveeQueen" ? 5 : null,
-    joinedAt: new Date(now - (50 - index) * 60_000).toISOString(),
-  }));
-  const seedWinner = (
-    id: string, roundNumber: number, participantId: string, participantName: string,
-    prizeType: PrizeType, prizeAmount: number, prizeDescription: string, prizeLabel: string,
-    cooldownRounds: number, returnRound: number | null, hoursAgo: number,
-  ): Winner => ({
-    id, roundNumber, participantId, participantName, isSub: subs.has(participantName),
-    prizeType, prizeAmount, prizeDescription, prizeLabel, cooldownRounds, returnRound,
-    createdAt: new Date(now - hoursAgo * 3_600_000).toISOString(), date: today,
-  });
+function makeInitialState(): AppState {
   return {
-    participants,
-    winners: [
-      seedWinner("seed-1", 1, "demo-01", "AshKanto", "KK", 5, "", "5 KK", 1, 3, 4),
-      seedWinner("seed-2", 2, "demo-10", "EeveeQueen", "POKEMON", 1, "Ditto", "1x Ditto", 2, 5, 3),
-      seedWinner("seed-3", 3, "demo-11", "MewBR", "DD", 10, "", "10 DD", 2, 6, 2),
-      seedWinner("seed-4", 4, "demo-12", "LugiaMaster", "KK", 15, "", "15 KK", 3, 8, 1),
-    ],
-    nextRoundNumber: 5,
+    participants: [],
+    winners: [],
+    nextRoundNumber: 1,
     settings: {
-      prizeType: "KK", amount: "15", description: "",
-      subMultiplier: 2, subsOnly: false, cooldownRounds: 3,
+      prizeType: "KK",
+      amount: "15",
+      description: "",
+      subMultiplier: 2,
+      subsOnly: false,
+      spinDurationOption: "10",
+      manualSpinDuration: "120",
+      cooldownRounds: 3,
+      twitchChatUrl: "",
+      twitchClientId: "",
+      keyword: "!sorteio",
+      anyMessageJoins: false,
     },
   };
 }
+
 function loadState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       if (Array.isArray(parsed.participants) && Array.isArray(parsed.winners)) {
-        const defaults = makeDemoState();
-        const savedSettings = parsed.settings ?? defaults.settings;
-        const migrateOldDefault = savedSettings.subMultiplier === 5 &&
-          parsed.nextRoundNumber === 5 && parsed.winners.length === 4;
+        const defaults = makeInitialState();
         return {
           ...defaults,
           ...parsed,
           settings: {
             ...defaults.settings,
-            ...savedSettings,
-            ...(migrateOldDefault ? { subMultiplier: 2 } : {}),
+            ...(parsed.settings ?? {}),
           },
         };
       }
     }
   } catch {
-    // Invalid demo data is replaced with the sample dataset.
+    // Invalid local data starts with an empty participant and winner list.
   }
-  return makeDemoState();
+  return makeInitialState();
 }
 
 export default function App() {
@@ -183,8 +164,22 @@ export default function App() {
   const [secondsLeft, setSecondsLeft] = useState(20);
   const [excludedThisRound, setExcludedThisRound] = useState<string[]>([]);
   const [toast, setToast] = useState("");
+  const [twitchStatus, setTwitchStatus] = useState("Desconectado");
+  const [twitchConnected, setTwitchConnected] = useState(false);
+  const [twitchLogin, setTwitchLogin] = useState("");
   const spinTimer = useRef<number | null>(null);
   const finishTimer = useRef<number | null>(null);
+  const chatSocket = useRef<WebSocket | null>(null);
+  const accessToken = useRef<string | null>(null);
+  const tokenValidationTimer = useRef<number | null>(null);
+  const oauthCallbackHandled = useRef(false);
+  const dataRef = useRef(data);
+  const stageRef = useRef(stage);
+  const candidateRef = useRef(candidate);
+  const confirmWinnerRef = useRef<() => void>(() => undefined);
+  dataRef.current = data;
+  stageRef.current = stage;
+  candidateRef.current = candidate;
 
   const round = data.nextRoundNumber;
   const blockedPeople = useMemo(
@@ -252,6 +247,8 @@ export default function App() {
   useEffect(() => () => {
     if (spinTimer.current !== null) window.clearTimeout(spinTimer.current);
     if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
+    if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
+    chatSocket.current?.close();
   }, []);
   useEffect(() => {
     if (stage !== "waiting" || !candidate) return;
@@ -291,6 +288,13 @@ export default function App() {
       return;
     }
     const currency = data.settings.prizeType === "KK" || data.settings.prizeType === "DD";
+    const spinSeconds = data.settings.spinDurationOption === "manual"
+      ? Number(data.settings.manualSpinDuration)
+      : Number(data.settings.spinDurationOption);
+    if (!Number.isInteger(spinSeconds) || spinSeconds < 1 || spinSeconds > 3600) {
+      setToast("Informe um tempo da roleta entre 1 e 3600 segundos.");
+      return;
+    }
     if (currency && (!Number.isFinite(Number(data.settings.amount)) || Number(data.settings.amount) <= 0)) {
       setToast("Informe um valor válido para o prêmio.");
       return;
@@ -331,14 +335,14 @@ export default function App() {
     setStage("drawing");
     setRollingName(pool[0].name);
     const spinStartedAt = Date.now();
-    const spinDuration = 5200;
+    const spinDuration = spinSeconds * 1000;
     const advanceRoulette = () => {
       const progress = Math.min((Date.now() - spinStartedAt) / spinDuration, 1);
       setRollingName(pool[Math.floor(Math.random() * pool.length)].name);
 
-      if (progress < 0.98) {
-        // The interval grows as the animation progresses, slowing the roulette down.
-        const nextDelay = 45 + Math.pow(progress, 3.2) * 680;
+      if (progress < 0.995) {
+        // Fast at the beginning; the interval becomes much longer near the end.
+        const nextDelay = 45 + Math.pow(progress, 4.5) * 1250;
         spinTimer.current = window.setTimeout(advanceRoulette, nextDelay);
       }
     };
@@ -392,14 +396,159 @@ export default function App() {
     setStage("idle");
     setToast(candidate.participantName + " confirmou o prêmio: " + candidate.prizeLabel + ".");
   };
-  const expireCandidate = () => {
-    if (!candidate || stage !== "waiting") return;
-    setExcludedThisRound((previous) =>
-      previous.includes(candidate.participantId) ? previous : [...previous, candidate.participantId],
+  confirmWinnerRef.current = confirmWinner;
+
+  const openTwitchChat = (session: TwitchAuthSession, channel: string) => {
+    if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
+    chatSocket.current?.close();
+    accessToken.current = session.accessToken;
+    setTwitchLogin(session.login);
+    setTwitchConnected(false);
+    setTwitchStatus("Conectando ao chat #" + channel + "...");
+
+    const socket = connectTwitchChat(
+      session.accessToken,
+      session.login,
+      channel,
+      (message: TwitchChatMessage) => {
+        const activeCandidate = candidateRef.current;
+        if (
+          stageRef.current === "waiting" &&
+          activeCandidate?.participantId === "twitch:" + message.userId
+        ) {
+          confirmWinnerRef.current();
+          return;
+        }
+
+        const settings = dataRef.current.settings;
+        const normalizedMessage = message.text.trim().toLocaleLowerCase("pt-BR");
+        const normalizedKeyword = settings.keyword.trim().toLocaleLowerCase("pt-BR");
+        const shouldJoin = settings.anyMessageJoins
+          ? normalizedMessage.length > 0
+          : normalizedKeyword.length > 0 && normalizedMessage === normalizedKeyword;
+        if (!shouldJoin) return;
+
+        const participantId = "twitch:" + message.userId;
+        const joinedAt = new Date().toISOString();
+        setData((previous) => {
+          const existing = previous.participants.find((person) => person.id === participantId);
+          if (existing) {
+            return {
+              ...previous,
+              participants: previous.participants.map((person) =>
+                person.id === participantId
+                  ? { ...person, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
+                  : person,
+              ),
+            };
+          }
+          return {
+            ...previous,
+            participants: [...previous.participants, {
+              id: participantId,
+              twitchUserId: message.userId,
+              name: message.username,
+              isSub: message.isSub,
+              returnRound: null,
+              joinedAt,
+            }],
+          };
+        });
+      },
+      (status: string) => {
+        setTwitchStatus(status);
+        if (status.startsWith("Conectado ao chat")) setTwitchConnected(true);
+        if (
+          status.toLowerCase().includes("desconectado") ||
+          status.toLowerCase().includes("falha") ||
+          status.toLowerCase().includes("recusou")
+        ) setTwitchConnected(false);
+      },
     );
-    setStage("expired");
-    setToast(candidate.participantName + " não respondeu. O prêmio não foi registrado.");
+    chatSocket.current = socket;
+
+    tokenValidationTimer.current = window.setInterval(() => {
+      const currentToken = accessToken.current;
+      if (!currentToken) return;
+      void validateTwitchToken(currentToken).catch((error: unknown) => {
+        chatSocket.current?.close();
+        chatSocket.current = null;
+        accessToken.current = null;
+        setTwitchLogin("");
+        setTwitchConnected(false);
+        setTwitchStatus(error instanceof Error ? error.message : "A autorização Twitch expirou.");
+        if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
+        tokenValidationTimer.current = null;
+      });
+    }, 60 * 60 * 1000);
   };
+
+  const handleTwitchConnection = async () => {
+    const channel = extractTwitchChannel(data.settings.twitchChatUrl);
+    if (!channel) {
+      setTwitchStatus("Informe um link válido do chat da Twitch.");
+      return;
+    }
+    if (!data.settings.twitchClientId.trim()) {
+      setTwitchStatus("Informe o Client ID da aplicação Twitch.");
+      return;
+    }
+    if (accessToken.current && twitchLogin) {
+      openTwitchChat({
+        accessToken: accessToken.current,
+        login: twitchLogin,
+        userId: "",
+        expiresIn: 0,
+      }, channel);
+      return;
+    }
+    setTwitchStatus("Abrindo autorização da Twitch...");
+    try {
+      await beginTwitchAuthorization(data.settings.twitchClientId);
+    } catch (error) {
+      setTwitchStatus(error instanceof Error ? error.message : "Não foi possível iniciar a autorização.");
+    }
+  };
+
+  const disconnectTwitch = () => {
+    if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
+    tokenValidationTimer.current = null;
+    accessToken.current = null;
+    chatSocket.current?.close();
+    chatSocket.current = null;
+    setTwitchConnected(false);
+    setTwitchLogin("");
+    setTwitchStatus("Desconectado");
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if ((!params.has("code") && !params.has("error")) || oauthCallbackHandled.current) return;
+    oauthCallbackHandled.current = true;
+    const clientId = data.settings.twitchClientId.trim();
+    if (!clientId) {
+      setTwitchStatus("Informe o Client ID da aplicação Twitch e tente conectar novamente.");
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    setTwitchStatus("Validando autorização da Twitch...");
+    void completeTwitchAuthorization(clientId).then((session) => {
+      if (!session) return;
+      accessToken.current = session.accessToken;
+      setTwitchLogin(session.login);
+      const channel = extractTwitchChannel(data.settings.twitchChatUrl);
+      if (!channel) {
+        setTwitchStatus("Conta autorizada. Informe o link do chat para começar a leitura.");
+        return;
+      }
+      openTwitchChat(session, channel);
+    }).catch((error: unknown) => {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setTwitchStatus(error instanceof Error ? error.message : "Falha na autorização Twitch.");
+    });
+  }, []);
+
   const drawAgain = () => {
     const excluded = candidate && !excludedThisRound.includes(candidate.participantId)
       ? [...excludedThisRound, candidate.participantId]
@@ -452,17 +601,6 @@ export default function App() {
       }],
     }));
     setToast(name + " adicionado à lista.");
-  };
-  const restoreDemo = () => {
-    if (!window.confirm("Restaurar os 50 participantes e os 4 resultados de exemplo?")) return;
-    stopSpin();
-    setData(makeDemoState());
-    setExcludedThisRound([]);
-    setCandidate(null);
-    setStage("idle");
-    setSearch("");
-    setShowBlocked(false);
-    setToast("Dados de demonstração restaurados.");
   };
   const undoLastDraw = () => {
     const last = data.winners[data.winners.length - 1];
@@ -517,10 +655,7 @@ export default function App() {
           <button className={view === "draw" ? "nav-link active" : "nav-link"} onClick={() => setView("draw")} type="button"><Dices size={15} /> Sorteio</button>
           <button className={view === "history" ? "nav-link active" : "nav-link"} onClick={() => setView("history")} type="button"><History size={15} /> Histórico</button>
         </nav>
-        <div className="top-actions">
-          <span className="demo-pill"><i /> MODO TESTE</span>
-          <button className="icon-button" type="button" onClick={restoreDemo} title="Restaurar dados de teste"><RefreshCw size={15} /></button>
-        </div>
+
       </header>
 
       {view === "draw" ? (
@@ -573,6 +708,29 @@ export default function App() {
               </label>
 
               <div className="field">
+                <label htmlFor="spin-duration">Tempo da roleta</label>
+                <select id="spin-duration" value={data.settings.spinDurationOption} onChange={(event) => updateSettings({ spinDurationOption: event.target.value })}>
+                  {[10, 20, 30, 40, 50, 60].map((seconds) => <option key={seconds} value={String(seconds)}>{seconds} segundos</option>)}
+                  <option value="manual">Personalizado</option>
+                </select>
+                {data.settings.spinDurationOption === "manual" && (
+                  <div className="duration-custom">
+                    <input
+                      type="number"
+                      min="1"
+                      max="3600"
+                      step="1"
+                      aria-label="Tempo personalizado em segundos"
+                      value={data.settings.manualSpinDuration}
+                      onChange={(event) => updateSettings({ manualSpinDuration: event.target.value })}
+                    />
+                    <span>segundos</span>
+                  </div>
+                )}
+                <small className="help-text">Começa rápida e desacelera bastante perto do resultado. O sorteio termina exatamente no tempo escolhido.</small>
+              </div>
+
+              <div className="field">
                 <label htmlFor="cooldown">Bloqueio após ganhar</label>
                 <select id="cooldown" value={data.settings.cooldownRounds} onChange={(event) => updateSettings({ cooldownRounds: Number(event.target.value) })}>
                   {Array.from({ length: 11 }, (_, index) => <option key={index} value={index}>{index === 0 ? "Não bloquear" : index + (index === 1 ? " sorteio" : " sorteios")}</option>)}
@@ -615,6 +773,65 @@ export default function App() {
                     <button className="release-button" type="button" onClick={() => releasePerson(person.id)}><Check size={13} /> Liberar</button>
                   </div>
                 )) : <p className="empty-inline"><Check size={15} /> Ninguém está bloqueado.</p>}
+            </div>
+          </section>
+
+          <section className="panel twitch-panel">
+            <div className="panel-title">
+              <div><span className="eyebrow">ENTRADA AUTOMÁTICA</span><h2>Conexão com o chat da Twitch</h2></div>
+              <span className={twitchConnected ? "twitch-status connected" : "twitch-status"}>{twitchStatus}</span>
+            </div>
+            <div className="twitch-grid">
+              <div className="field">
+                <label htmlFor="twitch-chat-url">Link do chat da Twitch</label>
+                <input
+                  id="twitch-chat-url"
+                  value={data.settings.twitchChatUrl}
+                  onChange={(event) => updateSettings({ twitchChatUrl: event.target.value })}
+                  placeholder="https://www.twitch.tv/popout/seucanal/chat"
+                />
+                <small className="help-text">Cole o link popout do canal. O nome do canal será identificado automaticamente.</small>
+                {data.settings.twitchChatUrl && extractTwitchChannel(data.settings.twitchChatUrl) && (
+                  <a className="chat-open-link" href={data.settings.twitchChatUrl} target="_blank" rel="noreferrer">Abrir chat em outra aba</a>
+                )}
+              </div>
+              <div className="field">
+                <label htmlFor="twitch-client-id">Client ID da aplicação Twitch</label>
+                <input
+                  id="twitch-client-id"
+                  value={data.settings.twitchClientId}
+                  onChange={(event) => updateSettings({ twitchClientId: event.target.value.trim() })}
+                  placeholder="Cole o Client ID aqui"
+                />
+                <small className="help-text">Crie uma aplicação Twitch do tipo Public e cadastre o endereço local mostrado no guia. Não use nem compartilhe Client Secret.</small>
+              </div>
+              <div className="field">
+                <label htmlFor="entry-keyword">Palavra-chave para entrar</label>
+                <input
+                  id="entry-keyword"
+                  value={data.settings.keyword}
+                  disabled={data.settings.anyMessageJoins}
+                  onChange={(event) => updateSettings({ keyword: event.target.value })}
+                  placeholder="!sorteio"
+                />
+                <small className="help-text">A mensagem precisa ser igual à palavra-chave, sem diferenciar maiúsculas de minúsculas.</small>
+              </div>
+            </div>
+            <label className="toggle-row twitch-any-message">
+              <span><strong>Aceitar qualquer mensagem no chat</strong><small>Qualquer mensagem não vazia inscreve a pessoa, sem precisar da palavra-chave.</small></span>
+              <input type="checkbox" checked={data.settings.anyMessageJoins} onChange={(event) => updateSettings({ anyMessageJoins: event.target.checked })} />
+              <i />
+            </label>
+            <div className="twitch-actions">
+              <div>
+                <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
+                <small>O chat só será lido depois de conectar uma conta Twitch com permissão de leitura.</small>
+              </div>
+              <div className="twitch-buttons">
+                <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
+                  {twitchConnected ? "Desconectar Twitch" : accessToken.current ? "Reconectar chat" : "Conectar com Twitch"}
+                </button>
+              </div>
             </div>
           </section>
 
@@ -702,9 +919,7 @@ export default function App() {
                 {candidate.isSub && <span className="sub-badge big"><Crown size={12} /> SUB</span>}
                 <div className="winner-prize-box"><small>PRÊMIO DO SORTEIO #{String(candidate.roundNumber).padStart(2, "0")}</small><strong>{candidate.prizeLabel}</strong></div>
                 <div className="countdown"><Clock3 size={17} /><strong>{secondsLeft}s</strong><span>para responder no chat</span></div>
-                <p className="modal-note">Em produção, a confirmação será identificada automaticamente pelo chat. Por enquanto, use os botões de teste.</p>
-                <button className="confirm-button" type="button" onClick={confirmWinner}><Check size={17} /> Simular resposta no chat</button>
-                <button className="miss-button" type="button" onClick={expireCandidate}>Simular que não respondeu</button>
+                <p className="modal-note">O ganhador precisa enviar uma mensagem no chat conectado em até 20 segundos. A confirmação será feita automaticamente pelo ID da conta Twitch.</p>
               </>
             ) : (
               <>
@@ -722,7 +937,7 @@ export default function App() {
       )}
 
       {toast && <div className="toast" role="status"><Check size={16} /> {toast}<button type="button" onClick={() => setToast("")}><X size={14} /></button></div>}
-      <footer className="app-footer"><span>PIW SORTEIOS · VERSÃO 0.3.0</span><span>Dados de teste salvos neste navegador</span></footer>
+      <footer className="app-footer"><span>PIW SORTEIOS · VERSÃO 0.4.0</span><span>Dados salvos neste navegador</span></footer>
     </div>
   );
 }
