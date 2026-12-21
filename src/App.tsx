@@ -750,6 +750,12 @@ export default function App() {
                 <i />
               </label>
 
+            <label className="toggle-row">
+                <span><strong>Aceitar qualquer mensagem no chat</strong><small>Qualquer mensagem não vazia inscreve a pessoa, sem precisar da palavra-chave.</small></span>
+                <input type="checkbox" checked={data.settings.anyMessageJoins} onChange={(event) => updateSettings({ anyMessageJoins: event.target.checked })} />
+                <i />
+              </label>
+
               <div className="field">
                 <label htmlFor="spin-duration">Tempo da roleta</label>
                 <select id="spin-duration" value={data.settings.spinDurationOption} onChange={(event) => updateSettings({ spinDurationOption: event.target.value })}>
@@ -851,11 +857,7 @@ export default function App() {
                 <small className="help-text">A mensagem precisa ser igual à palavra-chave, sem diferenciar maiúsculas de minúsculas.</small>
               </div>
             </div>
-            <label className="toggle-row twitch-any-message">
-              <span><strong>Aceitar qualquer mensagem no chat</strong><small>Qualquer mensagem não vazia inscreve a pessoa, sem precisar da palavra-chave.</small></span>
-              <input type="checkbox" checked={data.settings.anyMessageJoins} onChange={(event) => updateSettings({ anyMessageJoins: event.target.checked })} />
-              <i />
-            </label>
+
             <div className="twitch-actions">
               <div>
                 <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
