@@ -317,7 +317,7 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 }
 .twitch-grid {
   display: grid;
-  grid-template-columns: minmax(230px, 1.2fr) minmax(210px, .9fr) minmax(210px, .9fr);
+  grid-template-columns: minmax(260px, 1.2fr) minmax(220px, .9fr);
   gap: 14px;
   align-items: start;
 }
@@ -392,14 +392,12 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 }
 @media (max-width: 1100px) {
   .twitch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .twitch-grid .field:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
   .twitch-panel { padding: 13px; }
   .twitch-panel .panel-title { align-items: flex-start; flex-direction: column; }
   .twitch-status { max-width: 100%; }
   .twitch-grid { grid-template-columns: 1fr; }
-  .twitch-grid .field:first-child { grid-column: auto; }
   .twitch-actions { align-items: stretch; flex-direction: column; }
   .twitch-connect-button { width: 100%; }
 }
