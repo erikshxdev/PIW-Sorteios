@@ -6,8 +6,9 @@ import {
 import {
   beginTwitchAuthorization,
   completeTwitchAuthorization,
-  connectTwitchChat,
+  connectTwitchEventSub,
   extractTwitchChannel,
+  getTwitchChannel,
   validateTwitchToken,
   type TwitchAuthSession,
   type TwitchChatMessage,
@@ -169,6 +170,7 @@ export default function App() {
   const [twitchStatus, setTwitchStatus] = useState("Desconectado");
   const [twitchConnected, setTwitchConnected] = useState(false);
   const [twitchLogin, setTwitchLogin] = useState("");
+  const [twitchUserId, setTwitchUserId] = useState("");
   const spinTimer = useRef<number | null>(null);
   const finishTimer = useRef<number | null>(null);
   const chatSocket = useRef<WebSocket | null>(null);
@@ -400,103 +402,117 @@ export default function App() {
   };
   confirmWinnerRef.current = confirmWinner;
 
-  const openTwitchChat = (session: TwitchAuthSession, channel: string) => {
+  const openTwitchChat = async (session: TwitchAuthSession, channel: string) => {
     if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
     chatSocket.current?.close();
     accessToken.current = session.accessToken;
     setTwitchLogin(session.login);
+    setTwitchUserId(session.userId);
     setTwitchConnected(false);
-    setTwitchStatus("Conectando ao chat #" + channel + "...");
+    setTwitchStatus("Localizando o canal na Twitch...");
 
-    const socket = connectTwitchChat(
-      session.accessToken,
-      session.login,
-      channel,
-      (message: TwitchChatMessage) => {
-        const activeCandidate = candidateRef.current;
-        if (
-          stageRef.current === "waiting" &&
-          activeCandidate?.participantId === "twitch:" + message.userId
-        ) {
-          confirmWinnerRef.current();
-          return;
-        }
+    try {
+      const clientId = dataRef.current.settings.twitchClientId.trim();
+      const channelInfo = await getTwitchChannel(clientId, session.accessToken, channel);
+      setTwitchStatus("Conectando ao chat #" + channelInfo.login + "...");
 
-        const settings = dataRef.current.settings;
-        const normalizedMessage = message.text.trim().toLocaleLowerCase("pt-BR");
-        const normalizedKeyword = settings.keyword.trim().toLocaleLowerCase("pt-BR");
-        const shouldJoin = settings.anyMessageJoins
-          ? normalizedMessage.length > 0
-          : normalizedKeyword.length > 0 && normalizedMessage === normalizedKeyword;
-        if (!shouldJoin) return;
+      const socket = connectTwitchEventSub(
+        session.accessToken,
+        clientId,
+        session.userId,
+        channelInfo.id,
+        channelInfo.login,
+        (message: TwitchChatMessage) => {
+          const activeCandidate = candidateRef.current;
+          if (
+            stageRef.current === "waiting" &&
+            activeCandidate?.participantId === "twitch:" + message.userId
+          ) {
+            confirmWinnerRef.current();
+            return;
+          }
 
-        const participantId = "twitch:" + message.userId;
-        const joinedAt = new Date().toISOString();
-        setData((previous) => {
-          const existing = previous.participants.find((person) => person.id === participantId);
-          const manualMatch = previous.participants.find((person) =>
-            !person.twitchUserId &&
-            person.name.trim().toLocaleLowerCase("pt-BR") === message.username.trim().toLocaleLowerCase("pt-BR"),
-          );
-          if (existing) {
+          const settings = dataRef.current.settings;
+          const normalizedMessage = message.text.trim().toLocaleLowerCase("pt-BR");
+          const normalizedKeyword = settings.keyword.trim().toLocaleLowerCase("pt-BR");
+          const shouldJoin = settings.anyMessageJoins
+            ? normalizedMessage.length > 0
+            : normalizedKeyword.length > 0 && normalizedMessage === normalizedKeyword;
+          if (!shouldJoin) return;
+
+          const participantId = "twitch:" + message.userId;
+          const joinedAt = new Date().toISOString();
+          setData((previous) => {
+            const existing = previous.participants.find((person) => person.id === participantId);
+            const manualMatch = previous.participants.find((person) =>
+              !person.twitchUserId &&
+              person.name.trim().toLocaleLowerCase("pt-BR") === message.username.trim().toLocaleLowerCase("pt-BR"),
+            );
+            if (existing) {
+              return {
+                ...previous,
+                participants: previous.participants.map((person) =>
+                  person.id === participantId
+                    ? { ...person, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
+                    : person,
+                ),
+              };
+            }
+            if (manualMatch) {
+              return {
+                ...previous,
+                participants: previous.participants.map((person) =>
+                  person.id === manualMatch.id
+                    ? { ...person, id: participantId, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
+                    : person,
+                ),
+              };
+            }
             return {
               ...previous,
-              participants: previous.participants.map((person) =>
-                person.id === participantId
-                  ? { ...person, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
-                  : person,
-              ),
+              participants: [...previous.participants, {
+                id: participantId,
+                twitchUserId: message.userId,
+                name: message.username,
+                isSub: message.isSub,
+                returnRound: null,
+                joinedAt,
+              }],
             };
+          });
+        },
+        (status: string) => {
+          setTwitchStatus(status);
+          if (status.startsWith("Conectado ao chat")) setTwitchConnected(true);
+          if (/(falha|revogou|reconex|encerrad|erro|não foi possível)/i.test(status)) {
+            setTwitchConnected(false);
           }
-          if (manualMatch) {
-            return {
-              ...previous,
-              participants: previous.participants.map((person) =>
-                person.id === manualMatch.id
-                  ? { ...person, id: participantId, twitchUserId: message.userId, name: message.username, isSub: message.isSub }
-                  : person,
-              ),
-            };
-          }
-          return {
-            ...previous,
-            participants: [...previous.participants, {
-              id: participantId,
-              twitchUserId: message.userId,
-              name: message.username,
-              isSub: message.isSub,
-              returnRound: null,
-              joinedAt,
-            }],
-          };
+        },
+      );
+      chatSocket.current = socket;
+
+      tokenValidationTimer.current = window.setInterval(() => {
+        const currentToken = accessToken.current;
+        if (!currentToken) return;
+        void validateTwitchToken(currentToken).catch((error: unknown) => {
+          chatSocket.current?.close();
+          chatSocket.current = null;
+          accessToken.current = null;
+          setTwitchLogin("");
+          setTwitchUserId("");
+          setTwitchConnected(false);
+          setTwitchStatus(error instanceof Error ? error.message : "A autorização Twitch expirou.");
+          if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
+          tokenValidationTimer.current = null;
         });
-      },
-      (status: string) => {
-        setTwitchStatus(status);
-        if (status.startsWith("Conectado ao chat")) setTwitchConnected(true);
-        if (
-          status.toLowerCase().includes("desconectado") ||
-          status.toLowerCase().includes("falha") ||
-          status.toLowerCase().includes("recusou")
-        ) setTwitchConnected(false);
-      },
-    );
-    chatSocket.current = socket;
-
-    tokenValidationTimer.current = window.setInterval(() => {
-      const currentToken = accessToken.current;
-      if (!currentToken) return;
-      void validateTwitchToken(currentToken).catch((error: unknown) => {
-        chatSocket.current?.close();
-        chatSocket.current = null;
-        accessToken.current = null;
-        setTwitchLogin("");
-        setTwitchConnected(false);
-        setTwitchStatus(error instanceof Error ? error.message : "A autorização Twitch expirou.");
-        if (tokenValidationTimer.current !== null) window.clearInterval(tokenValidationTimer.current);
-        tokenValidationTimer.current = null;
-      });
-    }, 60 * 60 * 1000);
+      }, 60 * 60 * 1000);
+    } catch (error) {
+      accessToken.current = null;
+      setTwitchLogin("");
+      setTwitchUserId("");
+      setTwitchConnected(false);
+      setTwitchStatus(error instanceof Error ? error.message : "Não foi possível conectar ao canal.");
+    }
   };
 
   const handleTwitchConnection = async () => {
@@ -509,11 +525,11 @@ export default function App() {
       setTwitchStatus("Informe o Client ID da aplicação Twitch.");
       return;
     }
-    if (accessToken.current && twitchLogin) {
-      openTwitchChat({
+    if (accessToken.current && twitchLogin && twitchUserId) {
+      void openTwitchChat({
         accessToken: accessToken.current,
         login: twitchLogin,
-        userId: "",
+        userId: twitchUserId,
         expiresIn: 0,
       }, channel);
       return;
@@ -534,6 +550,7 @@ export default function App() {
     chatSocket.current = null;
     setTwitchConnected(false);
     setTwitchLogin("");
+    setTwitchUserId("");
     setTwitchStatus("Desconectado");
   };
 
@@ -553,12 +570,13 @@ export default function App() {
       if (!session) return;
       accessToken.current = session.accessToken;
       setTwitchLogin(session.login);
+      setTwitchUserId(session.userId);
       const channel = extractTwitchChannel(data.settings.twitchChatUrl);
       if (!channel) {
         setTwitchStatus("Conta autorizada. Informe o link do chat para começar a leitura.");
         return;
       }
-      openTwitchChat(session, channel);
+      void openTwitchChat(session, channel);
     }).catch((error: unknown) => {
       window.history.replaceState({}, document.title, window.location.pathname);
       setTwitchStatus(error instanceof Error ? error.message : "Falha na autorização Twitch.");
@@ -845,7 +863,7 @@ export default function App() {
               </div>
               <div className="twitch-buttons">
                 <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
-                  {twitchConnected ? "Desconectar Twitch" : accessToken.current ? "Reconectar chat" : "Conectar com Twitch"}
+                  {twitchConnected ? "Desconectar Twitch" : accessToken.current && twitchUserId ? "Reconectar chat" : "Conectar com Twitch"}
                 </button>
               </div>
             </div>
