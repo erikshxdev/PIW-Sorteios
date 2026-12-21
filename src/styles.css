@@ -351,11 +351,6 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
   color: #8de0bf;
   background: #172d26;
 }
-.twitch-any-message {
-  max-width: 620px;
-  margin-top: 14px;
-  padding: 11px 0;
-}
 .twitch-actions {
   display: flex;
   align-items: center;
