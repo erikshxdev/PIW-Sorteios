@@ -496,7 +496,7 @@ export default function App() {
             {person.isSub && <span className="sub-badge"><Crown size={11} /> SUB</span>}
           </div>
           <small className={isOnPause ? "pause-text" : ""}>
-            {isOnPause ? "Retorna no sorteio #" + String(person.returnRound).padStart(2, "0").padStart(2, "0") : "Participando"}
+            {isOnPause ? "Retorna no sorteio #" + String(person.returnRound).padStart(2, "0") : "Participando"}
           </small>
         </div>
         <button className="remove-button" type="button" title={"Remover " + person.name} aria-label={"Remover " + person.name} onClick={() => removePerson(person.id)}>
@@ -567,7 +567,7 @@ export default function App() {
               </div>
 
               <label className="toggle-row">
-                <span><strong>Somente SUBs</strong><small>Excluir participantes normais desta rodada.</small></span>
+                <span><strong>Somente SUBs</strong><small>Excluir participantes normais deste sorteio.</small></span>
                 <input type="checkbox" checked={data.settings.subsOnly} onChange={(event) => updateSettings({ subsOnly: event.target.checked })} />
                 <i />
               </label>
@@ -615,6 +615,7 @@ export default function App() {
                     <button className="release-button" type="button" onClick={() => releasePerson(person.id)}><Check size={13} /> Liberar</button>
                   </div>
                 )) : <p className="empty-inline"><Check size={15} /> Ninguém está bloqueado.</p>}
+            </div>
           </section>
 
           {(totals.kk > 0 || totals.dd > 0 || totals.pokemon > 0 || totals.items > 0) && (
@@ -711,7 +712,7 @@ export default function App() {
                 <span className="eyebrow">PRAZO ENCERRADO</span>
                 <h2 id="result-title">Sem resposta</h2>
                 <div className="winner-name expired-name">{candidate?.participantName}</div>
-                <p className="modal-note">O participante foi retirado desta rodada. Nenhum prêmio foi registrado e ele não recebe bloqueio temporário.</p>
+                <p className="modal-note">O participante foi retirado deste sorteio. Nenhum prêmio foi registrado e ele não recebe bloqueio temporário.</p>
                 <button className="confirm-button" type="button" onClick={drawAgain}><Dices size={17} /> Sortear outra pessoa</button>
                 <button className="miss-button" type="button" onClick={cancelCurrentDraw}>Encerrar sem ganhador</button>
               </>
