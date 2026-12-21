@@ -6,7 +6,6 @@ import {
 import {
   beginTwitchAuthorization,
   completeTwitchAuthorization,
-  TWITCH_BOT_LOGIN,
   TWITCH_CLIENT_ID,
   connectTwitchEventSub,
   extractTwitchChannel,
@@ -572,9 +571,6 @@ export default function App() {
     setTwitchStatus("Validando autorização da Twitch...");
     void completeTwitchAuthorization(TWITCH_CLIENT_ID).then((session) => {
       if (!session) return;
-      if (session.login.toLowerCase() !== TWITCH_BOT_LOGIN) {
-        throw new Error("A conta autorizada foi " + session.login + ". Para usar o bot do PIW Sorteios, entre na Twitch como " + TWITCH_BOT_LOGIN + " e conecte novamente.");
-      }
       accessToken.current = session.accessToken;
       setTwitchLogin(session.login);
       setTwitchUserId(session.userId);
@@ -861,7 +857,7 @@ export default function App() {
             <div className="twitch-actions">
               <div>
                 <strong>{twitchLogin ? "Conta autorizada: " + twitchLogin : "Autorização necessária"}</strong>
-                <small>O bot fixo é @devxtst. A conta precisa conseguir entrar no chat do canal. O PIW Sorteios apenas lê mensagens e não envia nada ao chat.</small>
+                <small>Conecte com sua própria conta Twitch, que precisa conseguir entrar no chat do canal. O PIW Sorteios apenas lê mensagens e não envia nada ao chat.</small>
               </div>
               <div className="twitch-buttons">
                 <button className="draw-button twitch-connect-button" type="button" onClick={twitchConnected ? disconnectTwitch : handleTwitchConnection}>
