@@ -325,6 +325,14 @@ export default function App() {
   };
   const confirmWinner = () => {
     if (!candidate || stage !== "waiting") return;
+    if (Date.now() >= candidate.deadlineAt) {
+      setExcludedThisRound((previous) =>
+        previous.includes(candidate.participantId) ? previous : [...previous, candidate.participantId],
+      );
+      setStage("expired");
+      setToast(candidate.participantName + " respondeu após o prazo. O prêmio não foi registrado.");
+      return;
+    }
     const returnRound = candidate.cooldownRounds > 0
       ? candidate.roundNumber + candidate.cooldownRounds + 1
       : null;
