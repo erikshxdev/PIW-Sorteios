@@ -57,7 +57,8 @@ Cada sorteio registra um snapshot do prêmio configurado. Alterar as configuraç
 
 Configurações:
 - Link do chat Twitch (por exemplo `https://www.twitch.tv/popout/canal/chat`); o app extrai o nome do canal.
-- Client ID da aplicação Twitch, do tipo Public.
+- O Client ID público da aplicação Public é fixado internamente em `src/twitch.ts`; não existe campo para digitá-lo na interface.
+- A conta Twitch fixa do bot é `devxtst`; o app rejeita autorização feita por outra conta.
 - Palavra-chave, padrão `!sorteio`.
 - Opção **Aceitar qualquer mensagem no chat**.
 
@@ -80,14 +81,11 @@ A integração está separada em `src/twitch.ts` e usa **OAuth Authorization Cod
 
 ### Configuração da aplicação Twitch
 
-O proprietário precisa criar sua aplicação no [Twitch Developer Console](https://dev.twitch.tv/console/apps):
+A aplicação Public e seu Client ID já estão configurados no código do projeto. O Client ID é público e está definido em `src/twitch.ts`; ele não é exibido como campo na interface. O fluxo usa PKCE e não utiliza Client Secret.
 
-1. Escolher o tipo **Public** (fluxo PKCE).
-2. Em OAuth Redirect URLs, registrar `http://localhost:5173/`. Para testes locais, a Twitch permite HTTP em `localhost`; não usar `127.0.0.1` nem `https` nesse endereço.
-3. Copiar o **Client ID** para o painel.
-4. Não criar nem fornecer Client Secret para esse fluxo.
+Para desenvolvimento local, registrar `http://localhost:5173/` em OAuth Redirect URLs. Para a implantação, adicionar também a URL HTTPS exata fornecida pela Vercel, por exemplo `https://seu-projeto.vercel.app/`. É necessário abrir o painel pelo mesmo domínio/porta/caminho cadastrado como Redirect URL.
 
-É necessário abrir o painel exatamente pelo mesmo endereço/porta/caminho cadastrado como Redirect URL. O fluxo de autorização inclui state randômico e PKCE S256; o token é validado após a autorização e de hora em hora.
+A autorização deve ser feita pela conta fixa `devxtst`. O app valida o login recebido e rejeita outra conta. O token é validado após a autorização e de hora em hora.
 
 ### Escopo e leitura
 
@@ -105,7 +103,7 @@ Fluxo atual:
 9. Usar o ID Twitch para deduplicar participantes e confirmar o ganhador.
 10. Validar o token periodicamente; token inválido encerra o socket e requer nova autorização.
 
-A conta autorizada precisa conseguir entrar no chat do canal. Usar a própria conta do streamer é a opção mais simples, mas outra conta que consiga participar do chat também pode ser autorizada. Não é obrigatório criar uma conta separada de bot para este primeiro teste.
+A conta fixa `devxtst` precisa conseguir entrar no chat do canal. O streamer não precisa autorizar o app nem conceder permissão para enviar mensagens. O app pede somente leitura e não envia mensagens.
 
 ### Link popout
 
@@ -195,7 +193,7 @@ Cada resultado deve guardar número do sorteio, ID Twitch, nome, condição SUB,
 - Lista começa vazia e não há dados fictícios; a antiga chave local de demonstração é removida na inicialização.
 - Configuração de duração 10–60 segundos ou valor manual.
 - Animação rápida no início e progressivamente lenta até a duração final.
-- Configuração do link do chat, Client ID, palavra-chave e modo de qualquer mensagem.
+- Configuração do link do chat, Client ID fixo no código, palavra-chave e modo de qualquer mensagem.
 - OAuth PKCE para aplicação Twitch Public.
 - Escopo de leitura `user:read:chat`.
 - Validação de token, lookup do canal via Helix e assinatura EventSub WebSocket para `channel.chat.message`.
@@ -214,7 +212,7 @@ Cada resultado deve guardar número do sorteio, ID Twitch, nome, condição SUB,
 - Backup/restauração.
 - Persistência durável de token OAuth ou renovação sem nova autorização.
 - Reconexão automática do EventSub após queda ou `session_reconnect`.
-- Teste ponta a ponta com Client ID e canal real.
+- Teste ponta a ponta com a conta `devxtst` e um canal real.
 - Testes automatizados das regras e fluxo Twitch.
 - Auditoria persistente de remoções, desbloqueios e anulações.
 - Overlay OBS.
@@ -287,6 +285,16 @@ npm run dev
 - `DOCUMENTACAO_DO_PROJETO.md`: este documento de continuidade.
 
 ---
+
+## Publicação na Vercel
+
+O projeto pode ser publicado como frontend Vite:
+- Importar o repositório `erikshxdev/PIW-Sorteios` na Vercel.
+- Preset: Vite; Build Command: `npm run build`; Output Directory: `dist`.
+- Depois do primeiro deploy, adicionar o domínio HTTPS de produção da Vercel como OAuth Redirect URL na aplicação Twitch, mantendo também `http://localhost:5173/` para desenvolvimento.
+- A autorização deve ser feita por `devxtst`.
+
+Nesta versão, o navegador mantém a conexão EventSub WebSocket e o `localStorage` guarda participantes, configurações e histórico. A página deve permanecer aberta para receber mensagens; os dados não são compartilhados entre dispositivos e não existe banco remoto configurado. Para persistência centralizada, a próxima etapa é implementar uma API server-side e conectá-la a um Postgres, mantendo a credencial do banco apenas no servidor.
 
 ## 12. Instruções para continuar com ChatGPT
 
