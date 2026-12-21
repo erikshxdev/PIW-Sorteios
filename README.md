@@ -62,7 +62,7 @@ A integração usa **OAuth Authorization Code com PKCE** e **EventSub WebSocket*
 6. Configure a palavra-chave (padrão `!sorteio`) ou marque **Aceitar qualquer mensagem no chat**.
 7. Clique em **Conectar com Twitch** e autorize a permissão de leitura do chat.
 
-A conta Twitch autorizada precisa conseguir acessar o chat do canal. É possível autorizar a conta do próprio streamer; não é obrigatório criar uma conta de bot separada.
+A conta Twitch autorizada precisa conseguir entrar no chat do canal. A conta do próprio streamer é a opção mais simples, mas outra conta com acesso ao chat também pode ser autorizada; não é obrigatório criar uma conta de bot separada.
 
 O link popout é usado para identificar o canal e oferecer a abertura do chat em outra aba. O aplicativo não tenta ler o conteúdo do popout dentro de um iframe; as mensagens chegam pelo EventSub oficial.
 
