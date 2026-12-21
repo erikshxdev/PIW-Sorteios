@@ -84,9 +84,9 @@ O projeto é um frontend Vite e pode ser implantado pela integração Git:
 2. Use o preset **Vite**. O comando de build é `npm run build` e a pasta de saída é `dist` (normalmente detectados automaticamente).
 3. Depois do primeiro deploy, copie o domínio de produção atribuído pela Vercel.
 4. No Twitch Developer Console, adicione como OAuth Redirect URL o endereço exato de produção, por exemplo `https://seu-projeto.vercel.app/`. Mantenha também `http://localhost:5173/` para testes locais.
-5. Abra o domínio de produção, entre na Twitch como `devxtst` e conecte o chat.
+5. Abra o domínio de produção, entre na Twitch com sua própria conta e conecte o chat do canal que deseja administrar.
 
-A conexão EventSub desta versão é mantida pelo navegador. A página precisa permanecer aberta para continuar recebendo mensagens. Os participantes, configurações e histórico ainda ficam no `localStorage` daquele navegador; hospedar o frontend na Vercel não cria um banco de dados nem sincroniza os dados entre dispositivos.
+A conexão EventSub desta versão é mantida pelo navegador. Cada usuário autoriza sua própria conta Twitch no navegador que usará o painel. A página precisa permanecer aberta para continuar recebendo mensagens. Os participantes, configurações e histórico ainda ficam no `localStorage` daquele navegador; hospedar o frontend na Vercel não cria um banco de dados nem sincroniza os dados entre dispositivos.
 
 A Vercel Hobby é gratuita, mas seus termos restringem esse plano a uso pessoal ou não comercial. Confira os [termos atuais da Vercel](https://vercel.com/legal/terms) antes de usar o painel em uma atividade comercial.
 
