@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, CalendarDays, Check, ChevronRight, Clock3, Crown, Dices,
-  Gift, History, LockKeyhole, Plus, RefreshCw, Search, ShieldCheck,
+  Gift, History, Plus, RefreshCw, Search,
   Star, Trash2, Trophy, Users, Wallet, X,
 } from "lucide-react";
 
@@ -139,7 +139,7 @@ function makeDemoState(): AppState {
     nextRoundNumber: 5,
     settings: {
       prizeType: "KK", amount: "15", description: "",
-      subMultiplier: 5, subsOnly: false, cooldownRounds: 3,
+      subMultiplier: 2, subsOnly: false, cooldownRounds: 3,
     },
   };
 }
@@ -150,7 +150,18 @@ function loadState(): AppState {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       if (Array.isArray(parsed.participants) && Array.isArray(parsed.winners)) {
         const defaults = makeDemoState();
-        return { ...defaults, ...parsed, settings: { ...defaults.settings, ...(parsed.settings ?? {}) } };
+        const savedSettings = parsed.settings ?? {};
+        const migrateOldDefault = savedSettings.subMultiplier === 5 &&
+          parsed.nextRoundNumber === 5 && parsed.winners.length === 4;
+        return {
+          ...defaults,
+          ...parsed,
+          settings: {
+            ...defaults.settings,
+            ...savedSettings,
+            ...(migrateOldDefault ? { subMultiplier: 2 } : {}),
+          },
+        };
       }
     }
   } catch {
@@ -239,7 +250,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
   useEffect(() => () => {
-    if (spinTimer.current !== null) window.clearInterval(spinTimer.current);
+    if (spinTimer.current !== null) window.clearTimeout(spinTimer.current);
     if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
   }, []);
   useEffect(() => {
@@ -263,7 +274,7 @@ export default function App() {
     setData((previous) => ({ ...previous, settings: { ...previous.settings, ...patch } }));
   };
   const stopSpin = () => {
-    if (spinTimer.current !== null) window.clearInterval(spinTimer.current);
+    if (spinTimer.current !== null) window.clearTimeout(spinTimer.current);
     if (finishTimer.current !== null) window.clearTimeout(finishTimer.current);
     spinTimer.current = null;
     finishTimer.current = null;
@@ -276,7 +287,7 @@ export default function App() {
       (!data.settings.subsOnly || person.isSub),
     );
     if (pool.length === 0) {
-      setToast("Não há mais participantes elegíveis nesta rodada.");
+      setToast("Não há mais participantes elegíveis neste sorteio.");
       return;
     }
     const currency = data.settings.prizeType === "KK" || data.settings.prizeType === "DD";
@@ -319,16 +330,26 @@ export default function App() {
     setCandidate(nextCandidate);
     setStage("drawing");
     setRollingName(pool[0].name);
-    spinTimer.current = window.setInterval(() => {
+    const spinStartedAt = Date.now();
+    const spinDuration = 5200;
+    const advanceRoulette = () => {
+      const progress = Math.min((Date.now() - spinStartedAt) / spinDuration, 1);
       setRollingName(pool[Math.floor(Math.random() * pool.length)].name);
-    }, 75);
+
+      if (progress < 0.98) {
+        // The interval grows as the animation progresses, slowing the roulette down.
+        const nextDelay = 45 + Math.pow(progress, 3.2) * 680;
+        spinTimer.current = window.setTimeout(advanceRoulette, nextDelay);
+      }
+    };
+    spinTimer.current = window.setTimeout(advanceRoulette, 45);
     finishTimer.current = window.setTimeout(() => {
       stopSpin();
       setRollingName(winner.name);
       setCandidate({ ...nextCandidate, deadlineAt: Date.now() + 20_000 });
       setSecondsLeft(20);
       setStage("waiting");
-    }, 2800);
+    }, spinDuration);
   };
   const confirmWinner = () => {
     if (!candidate || stage !== "waiting") return;
@@ -446,7 +467,7 @@ export default function App() {
   const undoLastDraw = () => {
     const last = data.winners[data.winners.length - 1];
     if (!last) return;
-    if (!window.confirm("Desfazer a última rodada e retirar o prêmio do acumulado?")) return;
+    if (!window.confirm("Desfazer o último sorteio e retirar o prêmio do acumulado?")) return;
     const previousWinnerForSamePerson = [...data.winners]
       .slice(0, -1)
       .reverse()
@@ -461,7 +482,7 @@ export default function App() {
       nextRoundNumber: last.roundNumber,
     }));
     setExcludedThisRound([]);
-    setToast("Última rodada desfeita.");
+    setToast("Último sorteio desfeito.");
   };
 
   const participantRow = (person: Participant) => {
@@ -475,7 +496,7 @@ export default function App() {
             {person.isSub && <span className="sub-badge"><Crown size={11} /> SUB</span>}
           </div>
           <small className={isOnPause ? "pause-text" : ""}>
-            {isOnPause ? "Retorna na rodada " + String(person.returnRound).padStart(2, "0") : "Participando"}
+            {isOnPause ? "Retorna no sorteio #" + String(person.returnRound).padStart(2, "0").padStart(2, "0") : "Participando"}
           </small>
         </div>
         <button className="remove-button" type="button" title={"Remover " + person.name} aria-label={"Remover " + person.name} onClick={() => removePerson(person.id)}>
@@ -510,25 +531,12 @@ export default function App() {
               <h1>Sorteio ao vivo</h1>
               <p>Configure o prêmio, confira os participantes e sorteie.</p>
             </div>
-            <div className="round-pill">RODADA <strong>#{String(round).padStart(2, "0")}</strong></div>
-          </section>
-
-          <section className="summary-row">
-            <div><Users size={17} /><span>Participantes</span><strong>{data.participants.length}</strong></div>
-            <div><ShieldCheck size={17} /><span>Elegíveis</span><strong>{eligible.length}</strong></div>
-            <div><LockKeyhole size={17} /><span>Em pausa</span><strong>{blockedPeople.length}</strong></div>
-            <div><Trophy size={17} /><span>Rodadas concluídas</span><strong>{data.winners.length}</strong></div>
-          </section>
-
-          <section className="notice">
-            <span className="notice-icon"><Clock3 size={17} /></span>
-            <div><strong>Twitch ainda não conectada</strong><small>O prazo de 20 segundos está em modo de teste: confirme ou simule a ausência manualmente.</small></div>
-            <span className="offline-tag">OFFLINE</span>
+            <div className="round-pill">SORTEIO <strong>#{String(round).padStart(2, "0")}</strong></div>
           </section>
 
           <section className="content-grid">
             <div className="panel settings-panel">
-              <div className="panel-title"><div><span className="eyebrow">NOVA RODADA</span><h2>Prêmio e regras</h2></div></div>
+              <div className="panel-title"><div><span className="eyebrow">NOVO SORTEIO</span><h2>Prêmio e regras</h2></div></div>
 
               <div className="field">
                 <label htmlFor="prize-type">Prêmio</label>
@@ -554,7 +562,8 @@ export default function App() {
               <div className="field">
                 <div className="field-label"><label htmlFor="multiplier">Chance dos SUBs</label><strong>x{data.settings.subMultiplier}</strong></div>
                 <input className="range" id="multiplier" type="range" min="1" max="10" value={data.settings.subMultiplier} onChange={(event) => updateSettings({ subMultiplier: Number(event.target.value) })} />
-                <div className="range-caption"><span>Normal x1</span><span>SUB x{data.settings.subMultiplier}</span></div>
+                <div className="range-caption"><span>Normal: 1 chance</span><span>SUB: x{data.settings.subMultiplier} chances</span></div>
+                <small className="help-text">SUB x{data.settings.subMultiplier} significa {data.settings.subMultiplier} chances no sorteio; cada participante normal tem 1.</small>
               </div>
 
               <label className="toggle-row">
@@ -566,20 +575,19 @@ export default function App() {
               <div className="field">
                 <label htmlFor="cooldown">Bloqueio após ganhar</label>
                 <select id="cooldown" value={data.settings.cooldownRounds} onChange={(event) => updateSettings({ cooldownRounds: Number(event.target.value) })}>
-                  {Array.from({ length: 11 }, (_, index) => <option key={index} value={index}>{index === 0 ? "Não bloquear" : index + (index === 1 ? " rodada" : " rodadas")}</option>)}
+                  {Array.from({ length: 11 }, (_, index) => <option key={index} value={index}>{index === 0 ? "Não bloquear" : index + (index === 1 ? " sorteio" : " sorteios")}</option>)}
                 </select>
-                <small className="help-text">3 rodadas de bloqueio: volta na 5ª se ganhar na 1ª.</small>
+                <small className="help-text">3 sorteios de bloqueio: volta no #05 se ganhar no #01.</small>
               </div>
 
-              <div className="prize-preview"><span>Prêmio desta rodada</span><strong>{formatPrize(data.settings.prizeType, data.settings.amount, data.settings.description)}</strong></div>
+              <div className="prize-preview"><span>Prêmio deste sorteio</span><strong>{formatPrize(data.settings.prizeType, data.settings.amount, data.settings.description)}</strong></div>
               <button className="draw-button" type="button" onClick={() => startDraw()} disabled={eligible.length === 0 || stage === "drawing" || stage === "waiting"}>
                 <Dices size={18} /> Sortear ganhador <ChevronRight size={17} />
               </button>
-              <button className="undo-button" type="button" onClick={undoLastDraw} disabled={!data.winners.length}><History size={14} /> Desfazer última rodada</button>
+              <button className="undo-button" type="button" onClick={undoLastDraw} disabled={!data.winners.length}><History size={14} /> Desfazer último sorteio</button>
             </div>
 
-            <div className="right-column">
-              <div className="panel participants-panel">
+            <div className="panel participants-panel">
                 <div className="panel-title participant-title">
                   <div><span className="eyebrow">LISTA DE INSCRITOS</span><h2>Participantes <span className="count">{data.participants.length}</span></h2></div>
                   <button className="add-button" type="button" onClick={addPerson}><Plus size={15} /> Adicionar</button>
@@ -603,32 +611,34 @@ export default function App() {
                 {blockedPeople.length ? blockedPeople.map((person) => (
                   <div className="blocked-row" key={person.id}>
                     <span className="avatar muted">{person.name.charAt(0)}</span>
-                    <div className="person-info"><div className="person-name"><strong>{person.name}</strong>{person.isSub && <span className="sub-badge"><Crown size={11} /> SUB</span>}</div><small className="pause-text">Volta na rodada {String(person.returnRound).padStart(2, "0")}</small></div>
+                    <div className="person-info"><div className="person-name"><strong>{person.name}</strong>{person.isSub && <span className="sub-badge"><Crown size={11} /> SUB</span>}</div><small className="pause-text">Volta no sorteio #{String(person.returnRound).padStart(2, "0")}</small></div>
                     <button className="release-button" type="button" onClick={() => releasePerson(person.id)}><Check size={13} /> Liberar</button>
                   </div>
                 )) : <p className="empty-inline"><Check size={15} /> Ninguém está bloqueado.</p>}
-              </div>
-            </div>
           </section>
 
-          <section className="totals-strip">
-            <div><Wallet size={16} /><span>KK distribuídos</span><strong>{formatNumber(totals.kk)} KK</strong></div>
-            <div><span className="diamond">◆</span><span>DD distribuídos</span><strong>{formatNumber(totals.dd)} DD</strong></div>
-            <div><Star size={16} /><span>Pokémon</span><strong>{totals.pokemon}</strong></div>
-            <div><Gift size={16} /><span>Outros itens</span><strong>{totals.items}</strong></div>
-          </section>
+          {(totals.kk > 0 || totals.dd > 0 || totals.pokemon > 0 || totals.items > 0) && (
+            <section className="totals-strip">
+              {totals.kk > 0 && <div><Wallet size={16} /><span>KK distribuídos</span><strong>{formatNumber(totals.kk)} KK</strong></div>}
+              {totals.dd > 0 && <div><span className="diamond">◆</span><span>DD distribuídos</span><strong>{formatNumber(totals.dd)} DD</strong></div>}
+              {totals.pokemon > 0 && <div><Star size={16} /><span>Pokémon</span><strong>{totals.pokemon}</strong></div>}
+              {totals.items > 0 && <div><Gift size={16} /><span>Outros itens</span><strong>{totals.items}</strong></div>}
+            </section>
+          )}
         </main>
       ) : (
         <main className="page history-page">
           <section className="page-heading">
             <div><span className="eyebrow">RESULTADOS SALVOS</span><h1>Histórico</h1><p>Consulte os sorteios por dia ou veja o acumulado geral.</p></div>
           </section>
-          <section className="history-totals">
-            <div><span>KK distribuídos</span><strong>{formatNumber(totals.kk)} KK</strong></div>
-            <div><span>DD distribuídos</span><strong>{formatNumber(totals.dd)} DD</strong></div>
-            <div><span>Pokémon</span><strong>{totals.pokemon}</strong></div>
-            <div><span>Outros itens</span><strong>{totals.items}</strong></div>
-          </section>
+          {(totals.kk > 0 || totals.dd > 0 || totals.pokemon > 0 || totals.items > 0) && (
+            <section className="history-totals">
+              {totals.kk > 0 && <div><span>KK distribuídos</span><strong>{formatNumber(totals.kk)} KK</strong></div>}
+              {totals.dd > 0 && <div><span>DD distribuídos</span><strong>{formatNumber(totals.dd)} DD</strong></div>}
+              {totals.pokemon > 0 && <div><span>Pokémon</span><strong>{totals.pokemon}</strong></div>}
+              {totals.items > 0 && <div><span>Outros itens</span><strong>{totals.items}</strong></div>}
+            </section>
+          )}
           <section className="panel history-panel">
             <div className="history-head">
               <div className="segmented">
@@ -638,14 +648,14 @@ export default function App() {
               {historyMode === "day" && <input aria-label="Data do histórico" type="date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} />}
             </div>
             <div className="table-wrap">
-              <table><thead><tr><th>RODADA</th><th>GANHADOR</th><th>PRÊMIO</th><th>DATA</th><th>BLOQUEIO</th></tr></thead>
+              <table><thead><tr><th>SORTEIO</th><th>GANHADOR</th><th>PRÊMIO</th><th>DATA</th><th>BLOQUEIO</th></tr></thead>
                 <tbody>{dailyWinners.map((winner) => (
                   <tr key={winner.id}>
                     <td>#{String(winner.roundNumber).padStart(2, "0")}</td>
                     <td><div className="table-person"><strong>{winner.participantName}</strong>{winner.isSub && <span className="sub-badge"><Crown size={10} /> SUB</span>}</div></td>
                     <td className="prize-cell">{winner.prizeLabel}<small>{typeLabel(winner.prizeType)}</small></td>
                     <td>{formatDate(winner.createdAt)}</td>
-                    <td>{winner.cooldownRounds ? winner.cooldownRounds + " rodadas" : "Nenhum"}</td>
+                    <td>{winner.cooldownRounds ? winner.cooldownRounds + " sorteios" : "Nenhum"}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -689,7 +699,7 @@ export default function App() {
                 <h2 id="result-title">Parabéns!</h2>
                 <div className="winner-name">{candidate.participantName}</div>
                 {candidate.isSub && <span className="sub-badge big"><Crown size={12} /> SUB</span>}
-                <div className="winner-prize-box"><small>PRÊMIO DA RODADA #{String(candidate.roundNumber).padStart(2, "0")}</small><strong>{candidate.prizeLabel}</strong></div>
+                <div className="winner-prize-box"><small>PRÊMIO DO SORTEIO #{String(candidate.roundNumber).padStart(2, "0")}</small><strong>{candidate.prizeLabel}</strong></div>
                 <div className="countdown"><Clock3 size={17} /><strong>{secondsLeft}s</strong><span>para responder no chat</span></div>
                 <p className="modal-note">Em produção, a confirmação será identificada automaticamente pelo chat. Por enquanto, use os botões de teste.</p>
                 <button className="confirm-button" type="button" onClick={confirmWinner}><Check size={17} /> Simular resposta no chat</button>
@@ -711,7 +721,7 @@ export default function App() {
       )}
 
       {toast && <div className="toast" role="status"><Check size={16} /> {toast}<button type="button" onClick={() => setToast("")}><X size={14} /></button></div>}
-      <footer className="app-footer"><span>PIW SORTEIOS · VERSÃO 0.2.0</span><span>Dados de teste salvos neste navegador</span></footer>
+      <footer className="app-footer"><span>PIW SORTEIOS · VERSÃO 0.3.0</span><span>Dados de teste salvos neste navegador</span></footer>
     </div>
   );
 }
