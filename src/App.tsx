@@ -150,7 +150,7 @@ function loadState(): AppState {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       if (Array.isArray(parsed.participants) && Array.isArray(parsed.winners)) {
         const defaults = makeDemoState();
-        const savedSettings = parsed.settings ?? {};
+        const savedSettings = parsed.settings ?? defaults.settings;
         const migrateOldDefault = savedSettings.subMultiplier === 5 &&
           parsed.nextRoundNumber === 5 && parsed.winners.length === 4;
         return {
