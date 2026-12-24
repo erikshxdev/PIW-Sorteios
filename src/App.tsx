@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, CalendarDays, Check, ChevronRight, Clock3, Crown, Dices,
-  Gift, History, Plus, Search, Star, Swords, Trash2, Trophy, Users, Wallet, X,
+  Flag, Gift, History, Plus, Search, Star, Swords, Trash2, Trophy, Users, Wallet, X,
 } from "lucide-react";
 import {
   beginTwitchAuthorization,
@@ -15,6 +15,7 @@ import {
   type TwitchChatMessage,
 } from "./twitch";
 import ElementalBattleGame from "./ElementalBattleGame";
+import RacingGame from "./RacingGame";
 
 type PrizeType = "KK" | "DD" | "POKEMON" | "ITEM";
 type View = "draw" | "history" | "games";
@@ -27,6 +28,7 @@ interface Participant {
   isSub: boolean;
   returnRound: number | null;
   joinedAt: string;
+  isTest?: boolean;
 }
 interface Winner {
   id: string;
@@ -74,6 +76,7 @@ interface Candidate {
   prizeLabel: string;
   cooldownRounds: number;
   deadlineAt: number;
+  isTest?: boolean;
 }
 
 const STORAGE_KEY = "piw-sorteios-local-v3";
@@ -157,6 +160,9 @@ function loadState(): AppState {
 export default function App() {
   const [data, setData] = useState<AppState>(loadState);
   const [view, setView] = useState<View>("draw");
+  const [testMode, setTestMode] = useState(() => localStorage.getItem("piw-sorteios-test-mode") === "true");
+  const [testPlayerCount, setTestPlayerCount] = useState(() => localStorage.getItem("piw-sorteios-test-count") ?? "50");
+  const [selectedGame, setSelectedGame] = useState<"battle" | "racing">("battle");
   const [showBlocked, setShowBlocked] = useState(false);
   const [search, setSearch] = useState("");
   const [historyMode, setHistoryMode] = useState<"day" | "all">("day");
@@ -186,6 +192,19 @@ export default function App() {
   candidateRef.current = candidate;
 
   const round = data.nextRoundNumber;
+  const parsedTestCount = Number(testPlayerCount);
+  const testCountValid = Number.isInteger(parsedTestCount) && parsedTestCount >= 2 && parsedTestCount <= 200;
+  const testParticipants = useMemo<Participant[]>(() => {
+    if (!testMode || !testCountValid) return [];
+    return Array.from({ length: parsedTestCount }, (_, index) => ({
+      id: "test-player-" + String(index + 1),
+      name: "Player " + String(index + 1).padStart(3, "0"),
+      isSub: false,
+      returnRound: null,
+      joinedAt: "test",
+      isTest: true,
+    }));
+  }, [testMode, testCountValid, parsedTestCount]);
   const blockedPeople = useMemo(
     () => data.participants.filter((person) => blocked(person, round)),
     [data.participants, round],
@@ -199,12 +218,20 @@ export default function App() {
     ),
     [data.participants, data.settings.subsOnly, round, excludedThisRound],
   );
-  const gameParticipants = useMemo(
-    () => data.participants
-      .filter((person) => Boolean(person.twitchUserId))
-      .map((person) => ({ id: person.id, name: person.name })),
-    [data.participants],
+  const drawEligible = useMemo(
+    () => [...(twitchConnected ? eligible : []), ...testParticipants],
+    [eligible, testParticipants, twitchConnected],
   );
+  const gameParticipants = useMemo(
+    () => [
+      ...data.participants
+        .filter((person) => Boolean(person.twitchUserId))
+        .map((person) => ({ id: person.id, name: person.name })),
+      ...testParticipants.map((person) => ({ id: person.id, name: person.name })),
+    ],
+    [data.participants, testParticipants],
+  );
+  const gameConnected = twitchConnected || testParticipants.length >= 2;
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase();
     return data.participants
@@ -251,6 +278,10 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
   useEffect(() => {
+    localStorage.setItem("piw-sorteios-test-mode", String(testMode));
+    localStorage.setItem("piw-sorteios-test-count", testPlayerCount);
+  }, [testMode, testPlayerCount]);
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3000);
     return () => window.clearTimeout(timer);
@@ -262,7 +293,7 @@ export default function App() {
     chatSocket.current?.close();
   }, []);
   useEffect(() => {
-    if (stage !== "waiting" || !candidate) return;
+    if (stage !== "waiting" || !candidate || candidate.isTest) return;
     const tick = () => {
       const left = Math.max(0, Math.ceil((candidate.deadlineAt - Date.now()) / 1000));
       setSecondsLeft(left);
@@ -289,12 +320,19 @@ export default function App() {
   };
   const startDraw = (excluded = excludedThisRound) => {
     if (stage === "drawing" || stage === "waiting") return;
-    const pool = data.participants.filter((person) =>
-      Boolean(person.twitchUserId) &&
-      !blocked(person, round) &&
-      !excluded.includes(person.id) &&
-      (!data.settings.subsOnly || person.isSub),
-    );
+    if (!twitchConnected && testParticipants.length === 0) {
+      setToast("Conecte a Twitch ou ative os players de teste para sortear.");
+      return;
+    }
+    const pool = [
+      ...(twitchConnected ? data.participants.filter((person) =>
+        Boolean(person.twitchUserId) &&
+        !blocked(person, round) &&
+        !excluded.includes(person.id) &&
+        (!data.settings.subsOnly || person.isSub),
+      ) : []),
+      ...testParticipants.filter((person) => !excluded.includes(person.id)),
+    ];
     if (pool.length === 0) {
       setToast("Não há mais participantes elegíveis neste sorteio.");
       return;
@@ -342,6 +380,7 @@ export default function App() {
       prizeLabel: prize,
       cooldownRounds: data.settings.cooldownRounds,
       deadlineAt: 0,
+      isTest: Boolean(winner.isTest),
     };
     setCandidate(nextCandidate);
     setStage("drawing");
@@ -369,6 +408,13 @@ export default function App() {
   };
   const confirmWinner = () => {
     if (!candidate || stage !== "waiting") return;
+    if (candidate.isTest) {
+      setCandidate(null);
+      setStage("idle");
+      setExcludedThisRound([]);
+      setToast("Teste concluído: " + candidate.participantName + ". Nenhum prêmio, bloqueio ou histórico foi salvo.");
+      return;
+    }
     if (Date.now() >= candidate.deadlineAt) {
       setExcludedThisRound((previous) =>
         previous.includes(candidate.participantId) ? previous : [...previous, candidate.participantId],
@@ -716,6 +762,36 @@ export default function App() {
             <div className="round-pill">SORTEIO <strong>#{String(round).padStart(2, "0")}</strong></div>
           </section>
 
+          <section className={"panel test-mode-panel" + (testMode ? " is-active" : "")}>
+            <div className="test-mode-main">
+              <div>
+                <span className="eyebrow">FERRAMENTAS DE TESTE</span>
+                <h2>Players de teste</h2>
+                <p>Use participantes fictícios na roleta, na Batalha Elemental e na Corrida, sem precisar conectar a Twitch.</p>
+              </div>
+              <label className="test-mode-toggle">
+                <input type="checkbox" checked={testMode} onChange={(event) => setTestMode(event.target.checked)} />
+                <span className="test-mode-switch" />
+                <strong>Adicionar players de teste</strong>
+              </label>
+            </div>
+            <div className="test-mode-count">
+              <label htmlFor="test-player-count">Quantidade de players</label>
+              <input
+                id="test-player-count"
+                type="number"
+                min="2"
+                max="200"
+                step="1"
+                value={testPlayerCount}
+                onChange={(event) => setTestPlayerCount(event.target.value)}
+              />
+              {testMode && testCountValid && <strong>{testParticipants.length} players ativos</strong>}
+            </div>
+            {!testCountValid && <small className="test-mode-warning">Informe um número inteiro entre 2 e 200.</small>}
+            {testMode && <small className="test-mode-notice">Modo teste ligado: os players fictícios também podem ganhar a roleta, mas resultados de teste não são registrados.</small>}
+          </section>
+
           <section className="content-grid">
             <div className="panel settings-panel">
               <div className="panel-title"><div><span className="eyebrow">NOVO SORTEIO</span><h2>Prêmio e regras</h2></div></div>
@@ -792,8 +868,9 @@ export default function App() {
               </div>
 
               <div className="prize-preview"><span>Prêmio deste sorteio</span><strong>{formatPrize(data.settings.prizeType, data.settings.amount, data.settings.description)}</strong></div>
-              {!twitchConnected && <small className="help-text draw-connect-hint">Conecte o chat da Twitch antes de iniciar um sorteio.</small>}
-              <button className="draw-button" type="button" onClick={() => startDraw()} disabled={!twitchConnected || eligible.length === 0 || stage === "drawing" || stage === "waiting"}>
+              {!twitchConnected && !testMode && <small className="help-text draw-connect-hint">Conecte o chat da Twitch ou ative os players de teste.</small>}
+              {testMode && <small className="help-text draw-connect-hint">{testParticipants.length} players fictícios disponíveis para sorteios de teste.</small>}
+              <button className="draw-button" type="button" onClick={() => startDraw()} disabled={drawEligible.length === 0 || (!twitchConnected && testParticipants.length === 0) || stage === "drawing" || stage === "waiting"}>
                 <Dices size={18} /> Sortear ganhador <ChevronRight size={17} />
               </button>
               <button className="undo-button" type="button" onClick={undoLastDraw} disabled={!data.winners.length}><History size={14} /> Desfazer último sorteio</button>
@@ -939,7 +1016,18 @@ export default function App() {
       ) : null}
 
       <main className="page games-page" hidden={view !== "games"} aria-hidden={view !== "games"}>
-        <ElementalBattleGame participants={gameParticipants} chatConnected={twitchConnected} />
+        <section className="panel games-switcher">
+          <button className={selectedGame === "battle" ? "games-switch-button active" : "games-switch-button"} type="button" onClick={() => setSelectedGame("battle")}>
+            <Swords size={16} /> Batalha Elemental
+          </button>
+          <button className={selectedGame === "racing" ? "games-switch-button active" : "games-switch-button"} type="button" onClick={() => setSelectedGame("racing")}>
+            <Flag size={16} /> PIW Grand Prix
+          </button>
+          {testMode && <span className="games-test-pill">{testParticipants.length} players de teste ativos</span>}
+        </section>
+        {selectedGame === "battle"
+          ? <ElementalBattleGame participants={gameParticipants} chatConnected={gameConnected} testMode={testMode} />
+          : <RacingGame participants={gameParticipants} chatConnected={gameConnected} />}
       </main>
 
       {stage !== "idle" && (
@@ -962,8 +1050,18 @@ export default function App() {
                 <div className="winner-name">{candidate.participantName}</div>
                 {candidate.isSub && <span className="sub-badge big"><Crown size={12} /> SUB</span>}
                 <div className="winner-prize-box"><small>PRÊMIO DO SORTEIO #{String(candidate.roundNumber).padStart(2, "0")}</small><strong>{candidate.prizeLabel}</strong></div>
-                <div className="countdown"><Clock3 size={17} /><strong>{secondsLeft}s</strong><span>para responder no chat</span></div>
-                <p className="modal-note">O ganhador precisa enviar uma mensagem no chat conectado em até 20 segundos. A confirmação será feita automaticamente pelo ID da conta Twitch.</p>
+                {candidate.isTest ? (
+                  <>
+                    <div className="countdown"><Users size={17} /><strong>TESTE</strong><span>vencedor fictício</span></div>
+                    <p className="modal-note">Este é um resultado simulado. Clique abaixo para encerrar o teste; nenhum prêmio, bloqueio ou registro será salvo no histórico.</p>
+                    <button className="confirm-button" type="button" onClick={confirmWinner}>Encerrar teste</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="countdown"><Clock3 size={17} /><strong>{secondsLeft}s</strong><span>para responder no chat</span></div>
+                    <p className="modal-note">O ganhador precisa enviar uma mensagem no chat conectado em até 20 segundos. A confirmação será feita automaticamente pelo ID da conta Twitch.</p>
+                  </>
+                )}
               </>
             ) : (
               <>
