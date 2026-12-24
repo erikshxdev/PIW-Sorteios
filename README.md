@@ -51,12 +51,14 @@ npm install
 ## Jogos — Batalha Elemental
 
 A aba **Jogos** começa com o minijogo **Batalha Elemental**:
-- Usa os participantes ativos cadastrados na aba Sorteio; ganhadores que ainda estão em pausa não entram.
+- O modo de teste começa selecionado com **50 jogadores simulados** (Jogador 01 a Jogador 50). Também é possível alternar para os participantes ativos cadastrados na aba Sorteio; ganhadores em pausa não entram.
 - Cada participante recebe um elemento aleatório entre Fogo, Água, Sombrio, Terra, Psíquico, Elétrico, Planta, Gelo, Fada, Voador, Aço e Veneno. Elementos repetidos são permitidos.
-- A cada ação, o atacante e o alvo são escolhidos aleatoriamente.
-- Cada combatente começa com 100 HP. O dano respeita efetividade (2×), resistência (0,5×) e imunidade (0×).
-- Imunidades bloqueiam completamente o dano do elemento correspondente. A batalha termina quando resta apenas um participante vivo.
-- É possível pausar, continuar e iniciar uma nova batalha. O registro mostra os ataques, golpes efetivos, resistências, imunidades e eliminações.
+- Antes de começar, é possível selecionar 1, 2, 3 ou 4 minutos. O dano base é calculado para aproximar a duração escolhida; a aleatoriedade dos alvos, imunidades e golpes pode adiantar ou atrasar o resultado.
+- **Todos os combatentes vivos atacam simultaneamente em cada rodada.** Cada um escolhe seu alvo aleatoriamente, sem pareamento ou bloqueio de participantes. Vários podem atacar o mesmo alvo (por exemplo, 5 contra 1), e um participante pode atacar e receber ataques na mesma rodada.
+- Cada combatente começa com 100 HP. O dano respeita efetividade (2×), resistência (0,5×) e imunidade (0×), com valores fracionários para permitir lutas mais longas.
+- O elemento de cada participante aparece em um pequeno emblema sobre o avatar. Alvos que recebem vários ataques mostram a quantidade concentrada.
+- Se os últimos participantes forem nocauteados exatamente ao mesmo tempo, uma escolha aleatória de desempate mantém um único sobrevivente.
+- É possível pausar, continuar e iniciar uma nova batalha. O registro mostra ataques simultâneos, alvos concentrados, golpes efetivos, imunidades e eliminações.
 - A batalha é independente da roleta e não altera o histórico de prêmios. A simulação acontece no navegador e não é persistida após recarregar a página.
 
 Os tipos e a tabela elemental estão isolados em `src/ElementalBattleGame.tsx`, preparados para balanceamento e novos minijogos.
