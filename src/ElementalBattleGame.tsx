@@ -557,6 +557,8 @@ function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive:
   ctx.restore();
 }
 
+const SPRITE_CELL_SIZE = 32;
+
 function drawCreature(
   ctx: CanvasRenderingContext2D,
   fighter: Fighter,
@@ -564,125 +566,134 @@ function drawCreature(
   offset: { x: number; y: number },
   incomingCount: number,
   winner: boolean,
+  spriteAtlas: HTMLImageElement | null,
 ): void {
-  const element = ELEMENT_BY_ID[fighter.elementId];
+  const typeInfos = fighter.elementIds.map((id) => ELEMENT_BY_ID[id]);
+  const primary = typeInfos[0];
+  const secondary = typeInfos[1];
   const x = point.x + offset.x;
   const y = point.y + offset.y;
-  const color = element.color;
 
   ctx.save();
   if (winner) {
     ctx.translate(x, y);
-    ctx.scale(1.25, 1.25);
+    ctx.scale(1.22, 1.22);
     ctx.translate(-x, -y);
   }
 
-  // Ground shadow and elemental aura.
+  // Ground shadow and two-tone elemental aura.
   ctx.beginPath();
-  ctx.ellipse(x, y + 14, 17, 6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(5,13,18,.42)";
+  ctx.ellipse(x, y + 15, 20, 7, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(5,13,18,.48)";
+  ctx.fill();
+
+  const aura = ctx.createRadialGradient(x, y - 5, 4, x, y - 5, 34);
+  aura.addColorStop(0, secondary ? primary.color + "4a" : primary.color + "38");
+  aura.addColorStop(0.58, secondary ? secondary.color + "27" : primary.color + "14");
+  aura.addColorStop(1, "rgba(9,17,25,0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 5, 34, 34, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (winner) {
     ctx.beginPath();
-    ctx.arc(x, y, 26, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255,218,135,.85)";
+    ctx.arc(x, y - 5, 31, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,218,135,.9)";
     ctx.lineWidth = 2;
     ctx.shadowColor = "#ffe3a0";
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = 20;
     ctx.stroke();
     ctx.shadowBlur = 0;
   }
 
-  // Original, simple creature silhouette with elemental coloring.
-  ctx.fillStyle = color;
-  ctx.strokeStyle = "#111923";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(x - 8, y - 8);
-  ctx.lineTo(x - 13, y - 19);
-  ctx.lineTo(x - 3, y - 14);
-  ctx.lineTo(x + 5, y - 14);
-  ctx.lineTo(x + 13, y - 19);
-  ctx.lineTo(x + 10, y - 6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  const spriteIndex = ELEMENTS.findIndex((element) => element.id === primary.id);
+  if (spriteAtlas && spriteAtlas.complete && spriteAtlas.naturalWidth > 0 && spriteIndex >= 0) {
+    const sourceX = (spriteIndex % 6) * SPRITE_CELL_SIZE;
+    const sourceY = Math.floor(spriteIndex / 6) * SPRITE_CELL_SIZE;
+    ctx.shadowColor = primary.color;
+    ctx.shadowBlur = winner ? 13 : 7;
+    ctx.drawImage(
+      spriteAtlas,
+      sourceX,
+      sourceY,
+      SPRITE_CELL_SIZE,
+      SPRITE_CELL_SIZE,
+      x - 27,
+      y - 37,
+      54,
+      54,
+    );
+    ctx.shadowBlur = 0;
+  } else {
+    // Small fallback while the sprite atlas is loading.
+    ctx.fillStyle = primary.color;
+    ctx.strokeStyle = "#17212b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 5, 15, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 17);
+    ctx.lineTo(x - 14, y - 29);
+    ctx.lineTo(x - 3, y - 20);
+    ctx.moveTo(x + 10, y - 17);
+    ctx.lineTo(x + 14, y - 29);
+    ctx.lineTo(x + 3, y - 20);
+    ctx.stroke();
+    ctx.fillStyle = "#f8fbff";
+    ctx.beginPath();
+    ctx.arc(x - 5, y - 7, 3, 0, Math.PI * 2);
+    ctx.arc(x + 5, y - 7, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#14202c";
+    ctx.beginPath();
+    ctx.arc(x - 5, y - 7, 1.3, 0, Math.PI * 2);
+    ctx.arc(x + 5, y - 7, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  const body = ctx.createRadialGradient(x - 4, y - 7, 2, x, y, 19);
-  body.addColorStop(0, "#fff2d7");
-  body.addColorStop(0.15, color);
-  body.addColorStop(1, "#18222d");
-  ctx.beginPath();
-  ctx.ellipse(x, y, 13, 15, 0, 0, Math.PI * 2);
-  ctx.fillStyle = body;
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // One or two readable type badges above each creature.
+  const badgeStart = x - (typeInfos.length - 1) * 9;
+  typeInfos.forEach((element, index) => {
+    const badgeX = badgeStart + index * 18;
+    const badgeY = y - 35;
+    ctx.beginPath();
+    ctx.arc(badgeX, badgeY, 8, 0, Math.PI * 2);
+    ctx.fillStyle = "#101925";
+    ctx.fill();
+    ctx.strokeStyle = element.color;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(element.symbol, badgeX, badgeY + .5);
+  });
 
-  // Tiny arms.
-  ctx.beginPath();
-  ctx.arc(x - 13, y + 3, 4, 0, Math.PI * 2);
-  ctx.arc(x + 13, y + 3, 4, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = "#17212b";
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
-
-  // Eyes and mouth.
-  ctx.fillStyle = "#f6fbff";
-  ctx.beginPath();
-  ctx.arc(x - 4.5, y - 2, 3.3, 0, Math.PI * 2);
-  ctx.arc(x + 4.5, y - 2, 3.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#14202c";
-  ctx.beginPath();
-  ctx.arc(x - 4, y - 1.5, 1.4, 0, Math.PI * 2);
-  ctx.arc(x + 5, y - 1.5, 1.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#17212b";
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.arc(x, y + 5, 3, .15, Math.PI - .15);
-  ctx.stroke();
-
-  // Element badge over the creature's head.
-  ctx.beginPath();
-  ctx.arc(x + 13, y - 14, 8.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#101925";
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.font = "11px system-ui, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(element.symbol, x + 13, y - 14);
-
-  // Health bar, name tag and focus marker.
-  const barWidth = 31;
-  ctx.fillStyle = "rgba(6,13,21,.82)";
-  ctx.fillRect(x - barWidth / 2, y + 19, barWidth, 4);
+  // HP bar and readable player label.
+  const barWidth = 37;
+  ctx.fillStyle = "rgba(6,13,21,.86)";
+  ctx.fillRect(x - barWidth / 2, y + 19, barWidth, 4.5);
   ctx.fillStyle = fighter.hp > 50 ? "#79d6a5" : fighter.hp > 20 ? "#e9c36c" : "#ed777d";
-  ctx.fillRect(x - barWidth / 2, y + 19, barWidth * Math.max(0, fighter.hp) / 100, 4);
+  ctx.fillRect(x - barWidth / 2, y + 19, barWidth * Math.max(0, fighter.hp) / 100, 4.5);
 
   ctx.font = "700 8px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const label = fighterShortName(fighter.name);
   const labelWidth = Math.max(38, ctx.measureText(label).width + 8);
-  ctx.fillStyle = "rgba(7,14,23,.76)";
+  ctx.fillStyle = "rgba(7,14,23,.82)";
   ctx.beginPath();
-  ctx.roundRect(x - labelWidth / 2, y + 25, labelWidth, 12, 4);
+  ctx.roundRect(x - labelWidth / 2, y + 26, labelWidth, 12, 4);
   ctx.fill();
-  ctx.fillStyle = "#ecf3f8";
-  ctx.fillText(label, x, y + 27);
+  ctx.fillStyle = "#f2f6fa";
+  ctx.fillText(label, x, y + 28);
 
   if (incomingCount > 1) {
     ctx.beginPath();
-    ctx.arc(x - 16, y - 15, 9, 0, Math.PI * 2);
+    ctx.arc(x - 19, y - 17, 9, 0, Math.PI * 2);
     ctx.fillStyle = "#a53e55";
     ctx.fill();
     ctx.strokeStyle = "#ffc1c8";
@@ -691,7 +702,7 @@ function drawCreature(
     ctx.fillStyle = "#fff";
     ctx.font = "900 8px Inter, system-ui, sans-serif";
     ctx.textBaseline = "middle";
-    ctx.fillText("×" + incomingCount, x - 16, y - 15);
+    ctx.fillText("×" + incomingCount, x - 19, y - 17);
   }
 
   ctx.restore();
@@ -726,7 +737,7 @@ function drawElementalStar(
 
 function drawElementalProjectile(
   ctx: CanvasRenderingContext2D,
-  attacker: Fighter,
+  attackTypeId: ElementId,
   source: { x: number; y: number },
   target: { x: number; y: number },
   control: { x: number; y: number },
@@ -735,7 +746,7 @@ function drawElementalProjectile(
   now: number,
   power: number,
 ): void {
-  const element = ELEMENT_BY_ID[attacker.elementId];
+  const element = ELEMENT_BY_ID[attackTypeId];
   const color = element.color;
   const t = Math.min(1, Math.max(0, progress * 1.28));
   const inverse = 1 - t;
@@ -909,6 +920,109 @@ function drawElementalProjectile(
       ctx.strokeStyle = "#70d1e4";
       ctx.stroke();
       ctx.restore();
+      break;
+    }
+    case "normal": {
+      ctx.strokeStyle = "#f2f1d5";
+      ctx.lineWidth = 2;
+      for (let ring = 0; ring < 2; ring++) {
+        ctx.beginPath();
+        ctx.arc(x, y, 7 + ring * 6 + pulse * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let spark = 0; spark < 4; spark++) {
+        const angle = now / 130 + spark * Math.PI / 2;
+        ctx.fillStyle = "#fff8dc";
+        drawElementalStar(ctx, x + Math.cos(angle) * 12, y + Math.sin(angle) * 10, 3.5, 1.4, angle);
+      }
+      break;
+    }
+    case "fighting": {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-0.25 + Math.sin(now / 90) * 0.08);
+      ctx.fillStyle = "#ffb28c";
+      ctx.strokeStyle = "#a93c35";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-7, -6, 15, 13, 4);
+      ctx.fill();
+      ctx.stroke();
+      for (let finger = 0; finger < 3; finger++) {
+        ctx.beginPath();
+        ctx.arc(-4 + finger * 5, -7, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case "bug": {
+      ctx.strokeStyle = "#e2f58d";
+      ctx.lineWidth = 2;
+      for (let wing = 0; wing < 2; wing++) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate((wing === 0 ? -1 : 1) * (0.55 + Math.sin(now / 55) * 0.12));
+        ctx.beginPath();
+        ctx.ellipse(wing === 0 ? -7 : 7, -1, 8, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = "#d9f57d";
+      ctx.beginPath();
+      ctx.arc(x, y, 4.5 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case "rock": {
+      ctx.save();
+      for (let stone = 0; stone < 3; stone++) {
+        const angle = now / 210 + stone * Math.PI * 2 / 3;
+        const sx = x + Math.cos(angle) * (8 + stone * 2);
+        const sy = y + Math.sin(angle) * (7 + stone * 2);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 5);
+        ctx.lineTo(sx + 5, sy - 1);
+        ctx.lineTo(sx + 3, sy + 5);
+        ctx.lineTo(sx - 4, sy + 4);
+        ctx.closePath();
+        ctx.fillStyle = stone % 2 ? "#d5c18c" : "#a98a58";
+        ctx.fill();
+        ctx.strokeStyle = "#66543b";
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case "ghost": {
+      const ghostGlow = ctx.createRadialGradient(x, y, 1, x, y, 14);
+      ghostGlow.addColorStop(0, "#f4eaff");
+      ghostGlow.addColorStop(.5, "#b59be8");
+      ghostGlow.addColorStop(1, "rgba(85,55,133,0)");
+      ctx.fillStyle = ghostGlow;
+      ctx.beginPath();
+      ctx.arc(x, y, 13 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d7c6ff";
+      ctx.beginPath();
+      ctx.arc(x + Math.sin(now / 130) * 8, y - 9, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
+    case "dragon": {
+      ctx.strokeStyle = "#c9b4ff";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "#7c55ff";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y + 8);
+      ctx.bezierCurveTo(x - 16, y - 15, x + 15, y - 15, x + 9, y + 1);
+      ctx.bezierCurveTo(x + 6, y + 9, x - 2, y + 8, x - 2, y);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#eee2ff";
+      drawElementalStar(ctx, x + 10, y - 6, 4.5, 2, now / 150);
       break;
     }
     case "fairy": {
