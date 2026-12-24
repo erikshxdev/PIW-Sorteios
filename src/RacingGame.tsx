@@ -38,18 +38,61 @@ interface RaceRun {
   durationMs: number;
   elapsedMs: number;
   countdownMs: number;
+  countdownStartedAt: number;
+  runningStartedAt: number;
+  pausedAt: number;
+  pausedDurationMs: number;
   nextEventAt: number;
   eventText: string;
   eventUntil: number;
   eventLog: string[];
 }
 
-const WIDTH = 1200;
-const HEIGHT = 680;
-const CENTER_X = 600;
-const CENTER_Y = 345;
-const RADIUS_X = 445;
-const RADIUS_Y = 225;
+const WIDTH = 1400;
+const HEIGHT = 850;
+const TRACK_WAYPOINTS = [
+  [545, 126], [710, 112], [875, 145], [1038, 122], [1190, 175],
+  [1300, 285], [1285, 385], [1205, 432], [1130, 395], [1055, 425],
+  [1005, 525], [1060, 600], [1192, 584], [1302, 650], [1320, 748],
+  [1240, 820], [1080, 824], [940, 765], [860, 680], [775, 602],
+  [690, 642], [610, 750], [488, 796], [360, 770], [260, 678],
+  [165, 558], [172, 453], [252, 384], [372, 355], [452, 284],
+  [415, 202], [457, 145],
+] as const;
+
+interface TrackSample {
+  x: number;
+  y: number;
+  distance: number;
+}
+const TRACK_SAMPLES: TrackSample[] = (() => {
+  const points: Array<{ x: number; y: number }> = [];
+  const count = TRACK_WAYPOINTS.length;
+  for (let index = 0; index < count; index += 1) {
+    const p0 = TRACK_WAYPOINTS[(index - 1 + count) % count];
+    const p1 = TRACK_WAYPOINTS[index];
+    const p2 = TRACK_WAYPOINTS[(index + 1) % count];
+    const p3 = TRACK_WAYPOINTS[(index + 2) % count];
+    for (let step = 0; step < 10; step += 1) {
+      const t = step / 10;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const interpolate = (a: number, b: number, cc: number, d: number) =>
+        0.5 * ((2 * b) + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
+      points.push({
+        x: interpolate(p0[0], p1[0], p2[0], p3[0]),
+        y: interpolate(p0[1], p1[1], p2[1], p3[1]),
+      });
+    }
+  }
+  points.push(points[0]);
+  let distance = 0;
+  return points.map((point, index) => {
+    if (index > 0) distance += Math.hypot(point.x - points[index - 1].x, point.y - points[index - 1].y);
+    return { ...point, distance };
+  });
+})();
+const TRACK_LENGTH = TRACK_SAMPLES[TRACK_SAMPLES.length - 1].distance;
 const COLORS = [
   "#e85a4f", "#27a6df", "#f3c34e", "#52c58b", "#a77bea",
   "#f08b45", "#e76cab", "#8fa3b8", "#d4e0e9", "#9dce54",
@@ -98,12 +141,12 @@ function createRace(participants: RaceParticipant[], durationMinutes: number): R
     name: person.name,
     number: index + 1,
     color: COLORS[index % COLORS.length],
-    lane: ((index % 5) - 2) * 15 + randomBetween(-3, 3),
+    lane: ((index % 7) - 3) * 17 + randomBetween(-2, 2),
     // The chosen winner starts with a modest pace. The last sprint is hidden until the end.
     skill: person.id === winner.id ? randomBetween(0.82, 0.94) : randomBetween(0.91, 1.15),
     phase: randomBetween(0, Math.PI * 2),
     finalPosition: finalPositions.get(person.id) ?? participants.length,
-    progress: randomBetween(-0.018, 0.012) - Math.floor(index / 5) * 0.012,
+    progress: randomBetween(-0.002, 0.002) - Math.floor(index / 7) * 0.013 - (index % 7) * 0.00045,
     penalty: 0,
     event: null,
     eventStart: 0,
@@ -117,6 +160,10 @@ function createRace(participants: RaceParticipant[], durationMinutes: number): R
     durationMs: durationMinutes * 60_000,
     elapsedMs: 0,
     countdownMs: 0,
+    countdownStartedAt: Date.now(),
+    runningStartedAt: 0,
+    pausedAt: 0,
+    pausedDurationMs: 0,
     nextEventAt: randomBetween(5_000, 8_000),
     eventText: "",
     eventUntil: 0,
@@ -125,19 +172,55 @@ function createRace(participants: RaceParticipant[], durationMinutes: number): R
 }
 
 function trackPoint(progress: number, laneOffset = 0) {
-  const angle = -Math.PI / 2 + (((progress % 1) + 1) % 1) * Math.PI * 2;
-  const cosine = Math.cos(angle);
-  const sine = Math.sin(angle);
-  let normalX = cosine / RADIUS_X;
-  let normalY = sine / RADIUS_Y;
-  const length = Math.hypot(normalX, normalY) || 1;
-  normalX /= length;
-  normalY /= length;
+  const normalized = ((progress % 1) + 1) % 1;
+  const targetDistance = normalized * TRACK_LENGTH;
+  let low = 1;
+  let high = TRACK_SAMPLES.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (TRACK_SAMPLES[middle].distance < targetDistance) low = middle + 1;
+    else high = middle;
+  }
+  const previous = TRACK_SAMPLES[low - 1];
+  const current = TRACK_SAMPLES[low];
+  const span = Math.max(0.001, current.distance - previous.distance);
+  const ratio = Math.max(0, Math.min(1, (targetDistance - previous.distance) / span));
+  const x = previous.x + (current.x - previous.x) * ratio;
+  const y = previous.y + (current.y - previous.y) * ratio;
+  const tangentX = current.x - previous.x;
+  const tangentY = current.y - previous.y;
+  const tangentLength = Math.hypot(tangentX, tangentY) || 1;
+  const normalX = -tangentY / tangentLength;
+  const normalY = tangentX / tangentLength;
   return {
-    x: CENTER_X + RADIUS_X * cosine + normalX * laneOffset,
-    y: CENTER_Y + RADIUS_Y * sine + normalY * laneOffset,
-    angle: Math.atan2(RADIUS_Y * cosine, -RADIUS_X * sine),
+    x: x + normalX * laneOffset,
+    y: y + normalY * laneOffset,
+    angle: Math.atan2(tangentY, tangentX),
   };
+}
+
+function traceTrack(ctx: CanvasRenderingContext2D, laneOffset = 0) {
+  ctx.beginPath();
+  TRACK_SAMPLES.forEach((sample, index) => {
+    const point = trackPoint(index / (TRACK_SAMPLES.length - 1), laneOffset);
+    if (index === 0) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+  });
+  ctx.closePath();
+}
+
+function drawKerbs(ctx: CanvasRenderingContext2D, laneOffset: number) {
+  const count = Math.floor(TRACK_LENGTH / 25);
+  for (let index = 0; index < count; index += 1) {
+    const point = trackPoint(index / count, laneOffset);
+    ctx.save();
+    ctx.translate(point.x, point.y);
+    ctx.rotate(point.angle);
+    ctx.fillStyle = index % 2 === 0 ? "#f2eee0" : "#d94f48";
+    roundedRect(ctx, -11, -4.5, 22, 9, 1.5);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) {
@@ -157,52 +240,57 @@ function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
 
 function drawStadium(ctx: CanvasRenderingContext2D) {
   const grass = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  grass.addColorStop(0, "#39734d");
-  grass.addColorStop(0.55, "#2d6243");
-  grass.addColorStop(1, "#1d4935");
+  grass.addColorStop(0, "#477f50");
+  grass.addColorStop(0.5, "#326a45");
+  grass.addColorStop(1, "#1e5037");
   ctx.fillStyle = grass;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  for (let row = 0; row < 18; row += 1) {
-    for (let col = 0; col < 60; col += 1) {
-      const x = 10 + col * 20;
-      const y = 12 + row * 2.2;
-      ctx.fillStyle = (row + col) % 3 === 0 ? "rgba(218,238,186,.10)" : "rgba(5,30,23,.07)";
-      ctx.fillRect(x, y, 9, 1);
-      ctx.fillRect(x, HEIGHT - y, 9, 1);
+  for (let row = 0; row < 48; row += 1) {
+    for (let col = 0; col < 78; col += 1) {
+      if ((row + col) % 4 === 0) {
+        ctx.fillStyle = "rgba(220,239,189,.055)";
+        ctx.fillRect(9 + col * 18, 75 + row * 15, 7, 3);
+      }
     }
   }
-
-  roundedRect(ctx, 300, 12, 600, 55, 12);
-  ctx.fillStyle = "#172a32";
-  ctx.fill();
-  ctx.strokeStyle = "#78918b";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  roundedRect(ctx, 300, 613, 600, 55, 12);
-  ctx.fillStyle = "#172a32";
-  ctx.fill();
-  ctx.stroke();
 
   const crowd = ["#e5b65c", "#e36b5f", "#79c4a3", "#80a6d8", "#d1b0df"];
-  for (let row = 0; row < 3; row += 1) {
-    for (let col = 0; col < 50; col += 1) {
-      const x = 319 + col * 11.4;
-      ctx.fillStyle = crowd[(col * 3 + row) % crowd.length];
-      [24 + row * 12, 624 + row * 12].forEach((y) => {
+  const stands = [
+    { x: 420, y: 15, w: 590, h: 52 },
+    { x: 410, y: 783, w: 600, h: 52 },
+  ];
+  stands.forEach((stand, standIndex) => {
+    roundedRect(ctx, stand.x, stand.y, stand.w, stand.h, 11);
+    ctx.fillStyle = "#172a32";
+    ctx.fill();
+    ctx.strokeStyle = "#718d85";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 66; col += 1) {
+        ctx.fillStyle = crowd[(col * 3 + row + standIndex) % crowd.length];
         ctx.beginPath();
-        ctx.arc(x, y, 2.3, 0, Math.PI * 2);
+        ctx.arc(stand.x + 10 + col * 8.8, stand.y + 11 + row * 15, 2.2, 0, Math.PI * 2);
         ctx.fill();
-      });
+      }
     }
-  }
+  });
 
-  [[48, 90], [1152, 90], [48, 590], [1152, 590]].forEach(([x, y]) => {
+  roundedRect(ctx, 560, 28, 300, 28, 7);
+  ctx.fillStyle = "#0d1b22";
+  ctx.fill();
+  ctx.fillStyle = "#f0d491";
+  ctx.font = "900 12px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("PIW GRAND PRIX  ·  TECHNICAL CIRCUIT", 710, 47);
+
+  [[38, 100], [1362, 100], [38, 750], [1362, 750]].forEach(([x, y], index) => {
     ctx.fillStyle = "#253b3b";
     ctx.fillRect(x - 5, y - 26, 10, 52);
     ctx.shadowColor = "rgba(255,239,174,.8)";
     ctx.shadowBlur = 15;
-    ctx.fillStyle = "#f4e6a5";
+    ctx.fillStyle = index % 2 === 0 ? "#f4e6a5" : "#b5f0d2";
     ctx.beginPath();
     ctx.arc(x, y - 29, 9, 0, Math.PI * 2);
     ctx.fill();
@@ -212,99 +300,83 @@ function drawStadium(ctx: CanvasRenderingContext2D) {
 
 function drawTrack(ctx: CanvasRenderingContext2D, now: number) {
   ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(CENTER_X + 4, CENTER_Y + 7, RADIUS_X, RADIUS_Y, 0, 0, Math.PI * 2);
-  ctx.lineWidth = 154;
-  ctx.strokeStyle = "rgba(5,14,18,.40)";
+
+  traceTrack(ctx, 0);
+  ctx.lineWidth = 188;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(5,14,18,.4)";
+  ctx.shadowColor = "rgba(4,13,16,.5)";
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 7;
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.ellipse(CENTER_X, CENTER_Y, RADIUS_X, RADIUS_Y, 0, 0, Math.PI * 2);
-  ctx.lineWidth = 146;
-  ctx.strokeStyle = "#aeb8b1";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  traceTrack(ctx, 0);
+  ctx.lineWidth = 180;
+  ctx.strokeStyle = "#b9c2bd";
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.ellipse(CENTER_X, CENTER_Y, RADIUS_X, RADIUS_Y, 0, 0, Math.PI * 2);
-  ctx.lineWidth = 136;
-  ctx.strokeStyle = "#303b45";
+  traceTrack(ctx, 0);
+  ctx.lineWidth = 164;
+  ctx.strokeStyle = "#303c46";
   ctx.stroke();
 
-  for (let index = 0; index < 72; index += 1) {
-    const point = trackPoint(index / 72, 75);
-    ctx.save();
-    ctx.translate(point.x, point.y);
-    ctx.rotate(point.angle);
-    ctx.fillStyle = index % 2 === 0 ? "#f5eee0" : "#d95a4e";
-    roundedRect(ctx, -13, -4, 26, 8, 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  [-44, 0, 44].forEach((offset) => {
-    ctx.beginPath();
-    ctx.ellipse(
-      CENTER_X + offset * 0.14,
-      CENTER_Y + offset * 0.14,
-      RADIUS_X + offset,
-      RADIUS_Y + offset * 0.72,
-      0, 0, Math.PI * 2,
-    );
-    ctx.lineWidth = offset === 0 ? 2.4 : 1.4;
-    ctx.strokeStyle = offset === 0 ? "rgba(255,255,255,.50)" : "rgba(230,237,234,.22)";
-    ctx.setLineDash(offset === 0 ? [22, 18] : [12, 22]);
-    ctx.lineDashOffset = -now * 0.024;
+  [-56, 0, 56].forEach((offset) => {
+    traceTrack(ctx, offset);
+    ctx.lineWidth = offset === 0 ? 2.5 : 1.5;
+    ctx.strokeStyle = offset === 0 ? "rgba(255,255,255,.42)" : "rgba(230,237,234,.22)";
+    ctx.setLineDash(offset === 0 ? [19, 17] : [10, 19]);
+    ctx.lineDashOffset = -now * 0.035;
     ctx.stroke();
   });
   ctx.setLineDash([]);
+  drawKerbs(ctx, -87);
+  drawKerbs(ctx, 87);
 
-  const infield = ctx.createRadialGradient(600, 315, 30, 600, 345, 286);
-  infield.addColorStop(0, "#427c51");
-  infield.addColorStop(1, "#28583d");
-  ctx.beginPath();
-  ctx.ellipse(CENTER_X, CENTER_Y, RADIUS_X - 70, RADIUS_Y - 70, 0, 0, Math.PI * 2);
-  ctx.fillStyle = infield;
+  // Paddock and grand-prix identity in the infield.
+  roundedRect(ctx, 675, 340, 235, 112, 18);
+  ctx.fillStyle = "rgba(17,43,32,.78)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(220,239,202,.16)";
+  ctx.strokeStyle = "rgba(221,239,202,.32)";
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(600, 345, 276, 87, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(600, 345, 240, 68, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  roundedRect(ctx, 468, 302, 264, 84, 16);
-  ctx.fillStyle = "rgba(15,39,31,.68)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(221,239,202,.34)";
   ctx.stroke();
   ctx.textAlign = "center";
   ctx.fillStyle = "#f1dfad";
-  ctx.font = "900 23px Inter, system-ui, sans-serif";
-  ctx.fillText("PIW GRAND PRIX", 600, 337);
-  ctx.fillStyle = "rgba(237,246,220,.75)";
+  ctx.font = "900 21px Inter, system-ui, sans-serif";
+  ctx.fillText("PIW GRAND PRIX", 792, 383);
+  ctx.fillStyle = "rgba(237,246,220,.76)";
   ctx.font = "800 9px Inter, system-ui, sans-serif";
-  ctx.fillText("RACE • DODGE • WIN", 600, 358);
+  ctx.fillText("TECHNICAL CIRCUIT", 792, 404);
+  roundedRect(ctx, 705, 415, 174, 22, 6);
+  ctx.fillStyle = "#283e35";
+  ctx.fill();
+  ctx.fillStyle = "#a9d7b6";
+  ctx.font = "700 8px Inter, system-ui, sans-serif";
+  ctx.fillText("HAIRPINS · S-CURVES · CHICANES", 792, 429);
 
-  // The checkered strip crosses the full width of the asphalt.
-  for (let row = 0; row < 18; row += 1) {
-    for (let col = 0; col < 3; col += 1) {
+  // Checkered finish line on the main straight.
+  const start = trackPoint(0.985, 0);
+  ctx.save();
+  ctx.translate(start.x, start.y);
+  ctx.rotate(start.angle + Math.PI / 2);
+  for (let row = 0; row < 14; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
       ctx.fillStyle = (row + col) % 2 === 0 ? "#f6f5e9" : "#17232a";
-      ctx.fillRect(590 + col * 7, 113 + row * 8, 7, 8);
+      ctx.fillRect(-14 + col * 7, -42 + row * 6, 7, 6);
     }
   }
-  ctx.fillStyle = "#f5e2a5";
-  ctx.font = "900 9px Inter, system-ui, sans-serif";
-  ctx.fillText("START / FINISH", 600, 101);
+  ctx.restore();
 
   const glow = 0.55 + Math.sin(now / 480) * 0.18;
   ctx.shadowColor = "rgba(255,220,137,.7)";
   ctx.shadowBlur = 12;
-  [[125, 345], [1075, 345], [600, 22], [600, 660]].forEach(([x, y], index) => {
+  [0.08, 0.28, 0.52, 0.78].forEach((progress, index) => {
+    const point = trackPoint(progress, 0);
     ctx.fillStyle = index % 2 === 0 ? "rgba(255,219,137," + glow + ")" : "rgba(130,220,190," + glow + ")";
     ctx.beginPath();
-    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
     ctx.fill();
   });
   ctx.shadowBlur = 0;
@@ -371,10 +443,10 @@ function drawTires(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 function drawObstacles(ctx: CanvasRenderingContext2D, now: number) {
-  const coneA = trackPoint(0.14, -46);
-  const oil = trackPoint(0.34, 42);
-  const tires = trackPoint(0.63, -44);
-  const coneB = trackPoint(0.83, 42);
+  const coneA = trackPoint(0.12, -52);
+  const oil = trackPoint(0.29, 48);
+  const tires = trackPoint(0.54, -49);
+  const coneB = trackPoint(0.76, 50);
   drawCone(ctx, coneA.x, coneA.y, 0.9);
   drawOil(ctx, oil.x, oil.y);
   drawTires(ctx, tires.x, tires.y);
@@ -525,26 +597,83 @@ function drawCar(
   }
   ctx.restore();
 
-  if (showLabel) {
-    ctx.save();
+  void showLabel;
+  void rank;
+}
+
+function drawNameTags(ctx: CanvasRenderingContext2D, racers: Racer[], elapsed: number) {
+  const candidates = racers.map((racer) => {
+    const activeEvent = racer.event !== null && elapsed < racer.eventUntil;
+    const eventProgress = racer.event
+      ? Math.max(0, Math.min(1, (elapsed - racer.eventStart) / Math.max(1, racer.eventUntil - racer.eventStart)))
+      : 1;
+    const laneOffset = racer.lane +
+      (racer.event === "offtrack" && activeEvent ? 75 * Math.sin(eventProgress * Math.PI) : 0) +
+      (racer.event === "barrier" && activeEvent ? 18 : 0);
+    const point = trackPoint(racer.progress, laneOffset);
     ctx.font = "800 10px Inter, system-ui, sans-serif";
-    const label = racer.name.length > 20 ? racer.name.slice(0, 18) + "…" : racer.name;
-    const labelWidth = Math.min(150, ctx.measureText(label).width + 27);
-    const labelX = Math.max(8, Math.min(WIDTH - labelWidth - 8, point.x - labelWidth / 2));
-    const labelY = Math.max(8, point.y - 28);
-    roundedRect(ctx, labelX, labelY, labelWidth, 19, 6);
-    ctx.fillStyle = "rgba(10,18,25,.88)";
+    const fullName = racer.name;
+    const text = ctx.measureText(fullName).width > 142
+      ? fullName.slice(0, 18) + "…"
+      : fullName;
+    return { racer, point, text, width: Math.max(52, Math.min(164, ctx.measureText(text).width + 28)), height: 21 };
+  });
+
+  candidates.sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x);
+  const placed: Array<{ x: number; y: number; width: number; height: number }> = [];
+  candidates.forEach(({ racer, point, text, width, height }) => {
+    const offsets = [
+      [0, -34], [0, 35], [-width / 2 - 26, -8], [width / 2 + 26, -8],
+      [0, -58], [0, 60], [-width / 2 - 38, -36], [width / 2 + 38, -36],
+      [-width / 2 - 38, 36], [width / 2 + 38, 36], [0, -82], [0, 84],
+      [-width / 2 - 58, 0], [width / 2 + 58, 0],
+    ];
+    let best = {
+      x: Math.max(4, Math.min(WIDTH - width - 4, point.x - width / 2)),
+      y: Math.max(4, point.y - 34),
+      score: Number.POSITIVE_INFINITY,
+    };
+    offsets.forEach(([dx, dy]) => {
+      const x = Math.max(4, Math.min(WIDTH - width - 4, point.x + dx - width / 2));
+      const y = Math.max(4, Math.min(HEIGHT - height - 4, point.y + dy - height / 2));
+      const overlaps = placed.reduce((score, other) => {
+        const separated = x + width + 3 < other.x || other.x + other.width + 3 < x ||
+          y + height + 3 < other.y || other.y + other.height + 3 < y;
+        return score + (separated ? 0 : 1);
+      }, 0);
+      const distance = Math.hypot((x + width / 2) - point.x, (y + height / 2) - point.y);
+      const score = overlaps * 10000 + distance;
+      if (score < best.score) best = { x, y, score };
+    });
+    placed.push({ x: best.x, y: best.y, width, height });
+
+    const anchorX = Math.max(best.x + 7, Math.min(best.x + width - 7, point.x));
+    const anchorY = point.y < best.y ? best.y : point.y > best.y + height ? best.y + height : best.y + height / 2;
+    ctx.save();
+    ctx.strokeStyle = racer.color;
+    ctx.globalAlpha = 0.82;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(point.x, point.y - 11);
+    ctx.lineTo(anchorX, anchorY);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    roundedRect(ctx, best.x, best.y, width, height, 6);
+    ctx.fillStyle = "rgba(8,16,23,.94)";
     ctx.fill();
+    ctx.strokeStyle = racer.color;
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
     ctx.fillStyle = racer.color;
     ctx.beginPath();
-    ctx.arc(labelX + 9, labelY + 9.5, 3.5, 0, Math.PI * 2);
+    ctx.arc(best.x + 8, best.y + 10.5, 3.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#f5f7f8";
+    ctx.font = "800 10px Inter, system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(label, labelX + 17, labelY + 13);
+    ctx.fillText(text, best.x + 15, best.y + 13.8);
     ctx.restore();
-  }
-  void rank;
+  });
 }
 
 function drawScene(ctx: CanvasRenderingContext2D, race: RaceRun | null, now: number) {
@@ -570,12 +699,12 @@ function drawScene(ctx: CanvasRenderingContext2D, race: RaceRun | null, now: num
 
   const ranking = [...race.racers].sort((a, b) => b.progress - a.progress);
   const rankById = new Map(ranking.map((racer, index) => [racer.id, index + 1]));
-  const labelLimit = race.racers.length <= 12 ? race.racers.length : 7;
   const drawOrder = [...race.racers].sort((a, b) => a.progress - b.progress);
   drawOrder.forEach((racer) => {
     const rank = rankById.get(racer.id) ?? race.racers.length;
-    drawCar(ctx, racer, now, race.elapsedMs, rank, rank <= labelLimit);
+    drawCar(ctx, racer, now, race.elapsedMs, rank, false);
   });
+  drawNameTags(ctx, race.racers, race.elapsedMs);
 
   if (race.status === "countdown") {
     const count = Math.max(1, 3 - Math.floor(race.countdownMs / 1000));
@@ -620,7 +749,6 @@ export default function RacingGame({ participants, chatConnected }: Props) {
   const [showRanking, setShowRanking] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const raceRef = useRef<RaceRun | null>(null);
-  const lastTickRef = useRef(0);
   raceRef.current = race;
 
   const activeCount = participants.length;
@@ -628,9 +756,10 @@ export default function RacingGame({ participants, chatConnected }: Props) {
   const finalRanking = race
     ? [...race.racers].sort((a, b) => a.finalPosition - b.finalPosition)
     : [];
-  const leader = race
-    ? [...race.racers].sort((a, b) => b.progress - a.progress)[0]
-    : null;
+  const liveRanking = race
+    ? [...race.racers].sort((a, b) => b.progress - a.progress)
+    : [];
+  const leader = liveRanking[0] ?? null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -659,22 +788,25 @@ export default function RacingGame({ participants, chatConnected }: Props) {
 
   useEffect(() => {
     if (!race || (race.status !== "countdown" && race.status !== "running")) return;
-    lastTickRef.current = Date.now();
     const timer = window.setInterval(() => {
       setRace((current) => {
         if (!current || (current.status !== "countdown" && current.status !== "running")) return current;
         const now = Date.now();
-        const delta = Math.min(100, Math.max(0, now - lastTickRef.current));
-        lastTickRef.current = now;
 
         if (current.status === "countdown") {
-          const countdownMs = current.countdownMs + delta;
+          const countdownMs = Math.max(0, now - current.countdownStartedAt);
           return countdownMs >= 3000
-            ? { ...current, status: "running", countdownMs: 3000, eventText: "VALENDO! Os motores rugem na largada!" }
+            ? {
+                ...current,
+                status: "running",
+                countdownMs: 3000,
+                runningStartedAt: now,
+                eventText: "VALENDO! Os motores rugem na largada!",
+              }
             : { ...current, countdownMs };
         }
 
-        const elapsedMs = Math.min(current.durationMs, current.elapsedMs + delta);
+        const elapsedMs = Math.min(current.durationMs, Math.max(0, now - current.runningStartedAt - current.pausedDurationMs));
         const progress = elapsedMs / current.durationMs;
         let racers = current.racers.map((racer) => {
           const natural = 0.025 + progress * 2.78 * (0.92 + racer.skill * 0.12) +
@@ -758,8 +890,16 @@ export default function RacingGame({ participants, chatConnected }: Props) {
   const togglePause = () => {
     setRace((current) => {
       if (!current) return current;
-      if (current.status === "running") return { ...current, status: "paused" };
-      if (current.status === "paused") return { ...current, status: "running" };
+      if (current.status === "running") return { ...current, status: "paused", pausedAt: Date.now() };
+      if (current.status === "paused") {
+        const now = Date.now();
+        return {
+          ...current,
+          status: "running",
+          pausedDurationMs: current.pausedDurationMs + Math.max(0, now - current.pausedAt),
+          pausedAt: 0,
+        };
+      }
       return current;
     });
   };
@@ -865,6 +1005,29 @@ export default function RacingGame({ participants, chatConnected }: Props) {
           </div>
         )}
       </section>
+
+      {race && (
+        <section className="panel racing-live-ranking">
+          <div className="racing-ranking-heading">
+            <div>
+              <span className="eyebrow">ACOMPANHAMENTO AO VIVO</span>
+              <h3>Top 10 da corrida</h3>
+            </div>
+            <span className="racing-live-ranking-badge"><i /> {race.status === "countdown" ? "GRID PRONTO" : race.status === "finished" ? "FINALIZADO" : "AO VIVO"}</span>
+          </div>
+          <div className="racing-live-ranking-grid">
+            {liveRanking.slice(0, 10).map((racer, index) => (
+              <div className={"racing-live-ranking-row" + (index === 0 ? " is-leader" : "")} key={racer.id}>
+                <strong className="racing-live-position">{String(index + 1).padStart(2, "0")}</strong>
+                <span className="racing-live-car-dot" style={{ background: racer.color }} />
+                <span className="racing-live-name">{racer.name}</span>
+                {index === 0 && <em>LÍDER</em>}
+              </div>
+            ))}
+          </div>
+          <small className="racing-live-ranking-footnote">Classificação visual atualizada durante a prova. O Top 10 acompanha as ultrapassagens em tempo real.</small>
+        </section>
+      )}
 
       {race?.status === "paused" && <div className="racing-paused-note">A corrida está pausada. Continue para retomar a disputa.</div>}
 
