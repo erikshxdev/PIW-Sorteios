@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/elemental-battle-testing"]
   pull_request:
 
 permissions:

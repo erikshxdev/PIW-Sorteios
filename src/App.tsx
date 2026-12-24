@@ -201,9 +201,9 @@ export default function App() {
   );
   const gameParticipants = useMemo(
     () => data.participants
-      .filter((person) => !blocked(person, round))
+      .filter((person) => Boolean(person.twitchUserId))
       .map((person) => ({ id: person.id, name: person.name })),
-    [data.participants, round],
+    [data.participants],
   );
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -939,7 +939,7 @@ export default function App() {
       ) : null}
 
       <main className="page games-page" hidden={view !== "games"} aria-hidden={view !== "games"}>
-        <ElementalBattleGame participants={gameParticipants} />
+        <ElementalBattleGame participants={gameParticipants} chatConnected={twitchConnected} />
       </main>
 
       {stage !== "idle" && (
