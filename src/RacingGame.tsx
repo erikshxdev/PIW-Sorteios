@@ -23,6 +23,7 @@ interface Racer {
   lane: number;
   skill: number;
   phase: number;
+  gridOffset: number;
   finalPosition: number;
   progress: number;
   penalty: number;
@@ -145,8 +146,9 @@ function createRace(participants: RaceParticipant[], durationMinutes: number): R
     // The chosen winner starts with a modest pace. The last sprint is hidden until the end.
     skill: person.id === winner.id ? randomBetween(0.82, 0.94) : randomBetween(0.91, 1.15),
     phase: randomBetween(0, Math.PI * 2),
+    gridOffset: -Math.floor(index / 7) * 0.005 - (index % 7) * 0.00025,
     finalPosition: finalPositions.get(person.id) ?? participants.length,
-    progress: randomBetween(-0.002, 0.002) - Math.floor(index / 7) * 0.013 - (index % 7) * 0.00045,
+    progress: -Math.floor(index / 7) * 0.005 - (index % 7) * 0.00025 + randomBetween(-0.001, 0.001),
     penalty: 0,
     event: null,
     eventStart: 0,
@@ -809,12 +811,12 @@ export default function RacingGame({ participants, chatConnected }: Props) {
         const elapsedMs = Math.min(current.durationMs, Math.max(0, now - current.runningStartedAt - current.pausedDurationMs));
         const progress = elapsedMs / current.durationMs;
         let racers = current.racers.map((racer) => {
-          const natural = 0.025 + progress * 2.78 * (0.92 + racer.skill * 0.12) +
+          const natural = racer.gridOffset + 0.025 + progress * 2.78 * (0.92 + racer.skill * 0.12) +
             Math.sin(progress * 10 + racer.phase) * 0.038 +
             Math.sin(progress * 23 + racer.phase * 0.7) * 0.014;
           const finishOrderBias = ((current.racers.length - racer.finalPosition) / Math.max(1, current.racers.length - 1)) * 0.15;
           const sprint = racer.id === current.winnerId
-            ? 0.65 * smoothStep((progress - 0.70) / 0.30)
+            ? 0.12 * smoothStep((progress - 0.70) / 0.30)
             : finishOrderBias * smoothStep((progress - 0.78) / 0.22);
           return {
             ...racer,
