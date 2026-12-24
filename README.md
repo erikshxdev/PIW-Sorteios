@@ -47,7 +47,25 @@ npm install
 - Histórico diário, geral e acumulados por categoria.
 - Desfazer o último sorteio.
 - Adição manual de participante e persistência local no navegador.
+- Modo de teste global com 2 a 200 participantes fictícios (50 por padrão), utilizáveis na roleta e nos minijogos sem conexão Twitch.
 
+## Modo de teste global
+
+Na tela inicial da aba **Sorteio**, o painel **Players de teste** permite ativar/desativar participantes fictícios e escolher uma quantidade de 2 a 200 (50 por padrão). A configuração fica salva no navegador. Os mesmos players ficam disponíveis na roleta, na Batalha Elemental e no PIW Grand Prix. Um em cada cinco recebe badge SUB para permitir testar peso e sorteios exclusivos para SUBs.
+
+Os players fictícios não são gravados na lista real da Twitch. Com a Twitch desconectada, a roleta usa os players de teste; com a Twitch conectada, participantes reais e fictícios podem concorrer juntos. Quando um player fictício ganha, o modo de teste permite encerrar a simulação sem mensagem do chat e sem salvar prêmio, bloqueio, histórico ou avançar o número do sorteio. Resultados de participantes reais continuam seguindo a confirmação normal da Twitch.
+
+## Jogos — PIW Grand Prix
+
+O segundo minijogo é uma corrida arcade em circuito oval, com pista e karts desenhados diretamente em Canvas vetorial e renderização em alta densidade para evitar imagens ampliadas e borradas.
+- Usa os mesmos participantes reais da Twitch e os players fictícios do modo de teste.
+- Duração padrão de 1 minuto; opções de 2, 3 e 4 minutos.
+- O vencedor é escolhido aleatoriamente antes da largada, mas não é revelado durante a corrida.
+- A simulação cria disputa de posições e uma arrancada final do vencedor sorteado.
+- Obstáculos fixos incluem cones, óleo, pneus e casca de banana. Eventos aleatórios podem gerar derrapagens, colisões, saída da pista, capotagens e explosões cartunescas.
+- Todos os participantes recebem posição no ranking; não há eliminação.
+- Ao cruzar a bandeirada, aparece o vencedor. Ao clicar em **OK**, o ranking completo é revelado.
+- O resultado da corrida existe apenas na sessão do navegador e não altera o histórico da roleta.
 ## Jogos — Batalha Elemental
 
 A aba **Jogos** começa com o minijogo **Batalha Elemental**:
