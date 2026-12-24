@@ -54,6 +54,8 @@ interface BattleState {
   log: BattleLogEntry[];
   action: BattleAction[] | null;
   winnerId: string | null;
+  targetById: Record<string, string>;
+  threatByFighter: Record<string, Record<string, number>>;
 }
 
 interface Props {
@@ -163,6 +165,13 @@ function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
+function createInitialTargets(fighters: Fighter[]): Record<string, string> {
+  return Object.fromEntries(fighters.map((fighter) => {
+    const opponents = fighters.filter((candidate) => candidate.id !== fighter.id);
+    return [fighter.id, opponents[randomInt(0, opponents.length - 1)].id];
+  }));
+}
+
 function appendLog(log: BattleLogEntry[], entry: BattleLogEntry): BattleLogEntry[] {
   return [...log, entry].slice(-14);
 }
@@ -228,12 +237,22 @@ function resolveTurn(current: BattleState): BattleState {
     };
   }
 
-  // Free-for-all: every living fighter chooses a target independently in the
-  // same wave. Targets are selected with replacement, so 5+ fighters may hit
-  // the same target. A fighter can attack and be attacked in the same wave.
+  // A target remains locked between waves. Only death or a higher threat
+  // score can cause a target change.
+  const targetById = { ...current.targetById };
   const actions: BattleAction[] = alive.map((attacker) => {
     const possibleTargets = alive.filter((fighter) => fighter.id !== attacker.id);
-    const target = possibleTargets[randomInt(0, possibleTargets.length - 1)];
+    let target = possibleTargets.find((fighter) => fighter.id === targetById[attacker.id]);
+    if (!target) {
+      const threatTable = current.threatByFighter[attacker.id] ?? {};
+      const ranked = possibleTargets
+        .map((fighter) => ({ fighter, threat: threatTable[fighter.id] ?? 0 }))
+        .sort((a, b) => b.threat - a.threat);
+      target = ranked[0]?.threat > 0
+        ? ranked[0].fighter
+        : possibleTargets[randomInt(0, possibleTargets.length - 1)];
+      targetById[attacker.id] = target.id;
+    }
     const attackTypeId = attacker.elementIds[randomInt(0, attacker.elementIds.length - 1)];
     const power = getTypeEffectiveness(attackTypeId, target.elementIds);
     const targetCountFactor = (alive.length - 1) / alive.length;
@@ -250,11 +269,34 @@ function resolveTurn(current: BattleState): BattleState {
 
   const incomingDamage = new Map<string, number>();
   const incomingCounts = new Map<string, number>();
+  const attacksByTarget = new Map<string, BattleAction[]>();
   actions.forEach((action) => {
     incomingCounts.set(action.targetId, (incomingCounts.get(action.targetId) ?? 0) + 1);
+    const group = attacksByTarget.get(action.targetId) ?? [];
+    group.push(action);
+    attacksByTarget.set(action.targetId, group);
     if (action.damage > 0) {
       incomingDamage.set(action.targetId, (incomingDamage.get(action.targetId) ?? 0) + action.damage);
     }
+  });
+
+  // Aggro tracks real HP damage, not blocked attacks or excess overkill.
+  const threatByFighter: Record<string, Record<string, number>> = Object.fromEntries(
+    current.fighters.map((fighter) => [fighter.id, { ...(current.threatByFighter[fighter.id] ?? {}) }]),
+  );
+  attacksByTarget.forEach((targetActions, targetId) => {
+    const target = alive.find((fighter) => fighter.id === targetId);
+    if (!target) return;
+    const requested = targetActions.reduce((sum, action) => sum + action.damage, 0);
+    if (requested <= 0) return;
+    const appliedRatio = Math.min(target.hp, requested) / requested;
+    targetActions.forEach((action) => {
+      const dealt = Math.round(action.damage * appliedRatio * 100) / 100;
+      if (dealt > 0) {
+        threatByFighter[targetId][action.attackerId] =
+          (threatByFighter[targetId][action.attackerId] ?? 0) + dealt;
+      }
+    });
   });
 
   // Resolve all damage together. Someone who is defeated in this wave still
@@ -288,6 +330,34 @@ function resolveTurn(current: BattleState): BattleState {
     tieBreakWinner = updatedFighters.find((fighter) => fighter.id === lastStandId) ?? null;
     survivors = tieBreakWinner ? [tieBreakWinner] : [];
     if (tieBreakWinner) defeatedThisWave = defeatedThisWave.filter((fighter) => fighter.id !== tieBreakWinner?.id);
+  }
+
+  const nextTargetById = { ...targetById };
+  const agroChanges: string[] = [];
+  if (survivors.length > 1) {
+    survivors.forEach((defender) => {
+      const previousTargetId = targetById[defender.id];
+      const currentTarget = survivors.find((fighter) =>
+        fighter.id === previousTargetId && fighter.id !== defender.id,
+      );
+      const threatTable = threatByFighter[defender.id] ?? {};
+      const ranked = survivors
+        .filter((fighter) => fighter.id !== defender.id)
+        .map((fighter) => ({ fighter, threat: threatTable[fighter.id] ?? 0 }))
+        .sort((a, b) => b.threat - a.threat);
+      const topThreat = ranked[0];
+      let nextTarget = currentTarget;
+      if (topThreat && topThreat.threat > 0) {
+        const currentThreat = currentTarget ? threatTable[currentTarget.id] ?? 0 : -1;
+        if (!currentTarget || topThreat.threat > currentThreat + 0.01) nextTarget = topThreat.fighter;
+      }
+      if (!nextTarget) nextTarget = ranked[0]?.fighter ?? survivors.find((fighter) => fighter.id !== defender.id);
+      if (!nextTarget) return;
+      nextTargetById[defender.id] = nextTarget.id;
+      if (previousTargetId && previousTargetId !== nextTarget.id) {
+        agroChanges.push(defender.name + " → " + nextTarget.name);
+      }
+    });
   }
 
   const previouslyEliminated = current.fighters.filter((fighter) => !fighter.alive).length;
@@ -345,6 +415,7 @@ function resolveTurn(current: BattleState): BattleState {
   const immuneCount = actions.filter((action) => action.effectiveness === 0).length;
   const summaryParts = [actions.length + " ataques simultâneos"];
   if (focusTargets.length) summaryParts.push("Concentrado: " + focusTargets.join("; "));
+  if (agroChanges.length) summaryParts.push("Agro mudou: " + agroChanges.slice(0, 4).join("; "));
   if (immuneCount) summaryParts.push(immuneCount + " ataque(s) bloqueado(s) por imunidade");
   if (defeatedThisWave.length) summaryParts.push(defeatedThisWave.length + " eliminado(s)");
   if (tieBreakWinner) summaryParts.push(tieBreakWinner.name + " sobreviveu ao nocaute simultâneo!");
@@ -368,6 +439,8 @@ function resolveTurn(current: BattleState): BattleState {
       winnerId: winner.id,
       action: actions,
       actionSummary,
+      targetById: nextTargetById,
+      threatByFighter,
       log: appendLog(nextLog, {
         id: nextTurn * 100 + 100,
         text: winner.name + " venceu a batalha e ficou como único sobrevivente!",
@@ -383,6 +456,8 @@ function resolveTurn(current: BattleState): BattleState {
     attacks: current.attacks + actions.length,
     action: actions,
     actionSummary,
+    targetById: nextTargetById,
+    threatByFighter,
     log: nextLog,
   };
 }
@@ -418,16 +493,60 @@ function clampArenaPosition(position: ArenaPosition): ArenaPosition {
 
 function randomArenaPosition(occupied: ArenaPosition[]): ArenaPosition {
   let candidate: ArenaPosition = { x: 600, y: 420 };
-  for (let attempt = 0; attempt < 90; attempt++) {
-    candidate = {
-      x: 135 + Math.random() * 930,
-      y: 235 + Math.random() * 350,
-    };
-    if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 46)) {
-      return candidate;
-    }
+  for (let attempt = 0; attempt < 180; attempt++) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(Math.random());
+    candidate = clampArenaPosition({
+      x: 600 + Math.cos(angle) * 455 * radius,
+      y: 420 + Math.sin(angle) * 165 * radius,
+    });
+    if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 58)) return candidate;
   }
   return candidate;
+}
+
+function stableMovementSeed(id: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < id.length; index++) {
+    hash ^= id.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) / 4294967295;
+}
+
+function planRoamingPosition(
+  from: ArenaPosition,
+  target: ArenaPosition,
+  fighterId: string,
+  turn: number,
+  lane: number,
+): ArenaPosition {
+  const seed = stableMovementSeed(fighterId);
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const heading = Math.atan2(dy, dx);
+
+  if (distance > 190) {
+    const approach = Math.min(92, Math.max(28, distance - 145));
+    const lateral = Math.sin(turn * 0.72 + seed * 19) * (34 + Math.min(lane, 5) * 7);
+    const forwardWander = Math.cos(turn * 0.48 + seed * 27) * 23;
+    return clampArenaPosition({
+      x: from.x + Math.cos(heading) * (approach + forwardWander) - Math.sin(heading) * lateral,
+      y: from.y + Math.sin(heading) * (approach + forwardWander) + Math.cos(heading) * lateral,
+    });
+  }
+
+  const currentAngle = Math.atan2(from.y - target.y, from.x - target.x);
+  const direction = seed >= 0.5 ? 1 : -1;
+  const orbitStep = 0.42 + 0.16 * (0.5 + 0.5 * Math.sin(turn * 0.83 + seed * 23));
+  const nextAngle = currentAngle + direction * orbitStep;
+  const radius = 104 + (lane % 4) * 25 + Math.floor(lane / 4) * 8;
+  const finalRadius = radius + Math.sin(turn * 0.64 + seed * 17) * 13;
+  return clampArenaPosition({
+    x: target.x + Math.cos(nextAngle) * finalRadius,
+    y: target.y + Math.sin(nextAngle) * finalRadius,
+  });
 }
 
 function fighterShortName(name: string): string {
@@ -1203,73 +1322,44 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       const startPositions = new Map(positionsRef.current);
       roundStartPositionsRef.current = startPositions;
 
-      // First predict a short evasive step for every fighter. Targets are
-      // moving too, so attackers do not all converge on a stationary point.
-      const projectedPositions = new Map<string, ArenaPosition>();
-      actions.forEach((action, index) => {
-        const from = startPositions.get(action.attackerId);
-        const target = startPositions.get(action.targetId);
-        if (!from || !target) return;
-        const dx = target.x - from.x;
-        const dy = target.y - from.y;
-        const distance = Math.max(1, Math.hypot(dx, dy));
-        const angle = Math.atan2(dy, dx);
-        const evasiveStep = Math.min(72, distance * 0.18);
-        const sideStep = Math.sin((index + 1) * 2.17) * 18;
-        projectedPositions.set(action.attackerId, clampArenaPosition({
-          x: from.x + Math.cos(angle) * evasiveStep - Math.sin(angle) * sideStep,
-          y: from.y + Math.sin(angle) * evasiveStep + Math.cos(angle) * sideStep,
-        }));
-      });
-
       const attackersByTarget = new Map<string, BattleAction[]>();
       actions.forEach((action) => {
         const group = attackersByTarget.get(action.targetId) ?? [];
         group.push(action);
         attackersByTarget.set(action.targetId, group);
       });
+      const laneByFighterId = new Map<string, number>();
+      attackersByTarget.forEach((group) => {
+        group.forEach((action, index) => laneByFighterId.set(action.attackerId, index));
+      });
+
+      // Everyone moves each wave. Predict each target's movement first,
+      // then make attackers chase that moving position with their own orbit.
+      const projectedPositions = new Map<string, ArenaPosition>();
+      actions.forEach((action) => {
+        const from = startPositions.get(action.attackerId);
+        const target = startPositions.get(action.targetId);
+        if (!from || !target) return;
+        projectedPositions.set(
+          action.attackerId,
+          planRoamingPosition(from, target, action.attackerId, turn, laneByFighterId.get(action.attackerId) ?? 0),
+        );
+      });
 
       const nextPlans = new Map<string, ArenaMovementPlan>();
-      attackersByTarget.forEach((targetActions, targetId) => {
-        const targetPosition = projectedPositions.get(targetId) ?? startPositions.get(targetId);
-        if (!targetPosition) return;
-
-        targetActions.forEach((action, index) => {
-          const from = startPositions.get(action.attackerId);
-          if (!from) return;
-
-          const dx = targetPosition.x - from.x;
-          const dy = targetPosition.y - from.y;
-          const distance = Math.max(1, Math.hypot(dx, dy));
-          const heading = Math.atan2(dy, dx);
-          const lane = index - (targetActions.length - 1) / 2;
-          let destination: ArenaPosition;
-
-          if (distance > 115) {
-            // Move only part of the distance in one wave. A distant duel can
-            // therefore travel across several parts of the stadium over time.
-            const step = Math.min(118, distance - 82);
-            const side = lane * 17;
-            destination = {
-              x: from.x + Math.cos(heading) * step - Math.sin(heading) * side,
-              y: from.y + Math.sin(heading) * step + Math.cos(heading) * side,
-            };
-          } else {
-            // When already close, circle/strafe around the target instead of
-            // stopping in one tight pile. Each attacker gets a different lane.
-            const orbitDirection = action.attackerId.charCodeAt(0) % 2 === 0 ? 1 : -1;
-            const orbitAngle = heading + Math.PI / 2 * orbitDirection + lane * 0.22;
-            const radius = 82 + (Math.abs(lane) % 3) * 15;
-            destination = {
-              x: targetPosition.x + Math.cos(orbitAngle) * radius,
-              y: targetPosition.y + Math.sin(orbitAngle) * radius,
-            };
-          }
-
-          const to = clampArenaPosition(destination);
-          nextPlans.set(action.attackerId, { from, to });
-          positionsRef.current.set(action.attackerId, to);
-        });
+      actions.forEach((action) => {
+        const from = startPositions.get(action.attackerId);
+        const targetPosition = projectedPositions.get(action.targetId) ?? startPositions.get(action.targetId);
+        if (!from || !targetPosition) return;
+        const to = planRoamingPosition(
+          from,
+          targetPosition,
+          action.attackerId,
+          turn,
+          laneByFighterId.get(action.attackerId) ?? 0,
+        );
+        nextPlans.set(action.attackerId, { from, to });
+        positionsRef.current.set(action.attackerId, to);
       });
 
       movementPlansRef.current = nextPlans;
@@ -1652,6 +1742,8 @@ export default function ElementalBattleGame({ participants }: Props) {
       }],
       action: null,
       winnerId: null,
+      targetById: createInitialTargets(fighters),
+      threatByFighter: Object.fromEntries(fighters.map((fighter) => [fighter.id, {}])),
     });
   };
 
@@ -1686,7 +1778,7 @@ export default function ElementalBattleGame({ participants }: Props) {
         <div className="elemental-intro-copy">
           <span className="eyebrow">JOGO 01 · SOBREVIVÊNCIA</span>
           <h2>Batalha Elemental</h2>
-          <p>Cada participante recebe 1 ou 2 tipos sorteados entre os 18 tipos oficiais. Os combatentes escolhem alvos ao acaso e lutam até restar apenas um sobrevivente.</p>
+          <p>Cada participante recebe 1 ou 2 tipos sorteados entre os 18 tipos oficiais. Os alvos persistem até serem derrotados, enquanto o agro muda para quem mais causou dano a cada combatente.</p>
         </div>
         <div className="elemental-participant-total">
           <Users size={16} />
@@ -1893,7 +1985,8 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
             <p>Existem 18 tipos oficiais nesta versão. Cada participante recebe 1 tipo em 70% dos casos ou 2 tipos em 30%. O segundo tipo só pode formar uma combinação já usada por algum Pokémon ou forma oficial; as nove combinações ainda não utilizadas são excluídas. Não há tipagem natural tripla. Em cada rodada, o atacante usa aleatoriamente um de seus próprios tipos, recebendo o bônus de mesmo tipo (STAB). Se o defensor tiver dois tipos, as efetividades são multiplicadas entre si: por exemplo, 4×, 2×, 1×, 0,5×, 0,25× ou 0×.</p>
-            <p>Todos os combatentes vivos escolhem um alvo aleatório ao mesmo tempo, e os alvos podem se repetir. Quem ataca também pode ser atacado na mesma rodada. Cada combatente começa com 100 HP. A arena sorteia posições iniciais livres; ao atacar, cada criatura caminha até a região do alvo e permanece lá para os próximos movimentos.</p>
+            <p>No início, cada combatente recebe um alvo aleatório e continua atacando esse mesmo alvo em todas as rodadas até ele ser eliminado. Depois de cada rodada, o sistema compara o dano acumulado que cada agressor causou àquele combatente: quem causou mais dano assume o agro e se torna o novo alvo. Por exemplo, se o Jogador 3 causa mais dano ao Jogador 1, o Jogador 1 passa a perseguir o Jogador 3; a mesma regra vale para todos. O agro é individual e muda dinamicamente durante a luta. Cada combatente começa com 100 HP.</p>
+            <p>A arena distribui os participantes por toda a área de combate. Todos se movimentam em cada rodada: perseguem seus alvos, fazem deslocamentos laterais e circulam ao redor de adversários próximos. O movimento continua entre rodadas, e a posição final permanece como ponto de partida da próxima perseguição.</p>
             <p className="elemental-immunity-note">As imunidades seguem a tabela de tipos Pokémon. Exemplos: Normal e Lutador não atingem Fantasma; Elétrico não atinge Terra; Terra não atinge Voador; Psíquico não atinge Sombrio; Veneno não atinge Aço; Dragão não atinge Fada; Fantasma não atinge Normal.</p>
           </div>
         )}
