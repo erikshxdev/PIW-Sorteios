@@ -420,8 +420,8 @@ function randomArenaPosition(occupied: ArenaPosition[]): ArenaPosition {
   let candidate: ArenaPosition = { x: 600, y: 420 };
   for (let attempt = 0; attempt < 90; attempt++) {
     candidate = {
-      x: 175 + Math.random() * 850,
-      y: 275 + Math.random() * 285,
+      x: 135 + Math.random() * 930,
+      y: 235 + Math.random() * 350,
     };
     if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 46)) {
       return candidate;
@@ -590,7 +590,7 @@ function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive:
   ctx.restore();
 }
 
-const SPRITE_CELL_SIZE = 24;
+const SPRITE_CELL_SIZE = 64;
 
 function drawCreature(
   ctx: CanvasRenderingContext2D,
@@ -647,19 +647,22 @@ function drawCreature(
     ctx.shadowColor = primary.color;
     ctx.shadowBlur = winner ? 13 : 7;
     const previousSmoothing = ctx.imageSmoothingEnabled;
-    ctx.imageSmoothingEnabled = false;
+    const previousQuality = ctx.imageSmoothingQuality;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
       spriteAtlas,
       sourceX,
       sourceY,
       SPRITE_CELL_SIZE,
       SPRITE_CELL_SIZE,
-      x - 24,
-      y - 34,
-      48,
-      48,
+      x - 28,
+      y - 39,
+      56,
+      56,
     );
     ctx.imageSmoothingEnabled = previousSmoothing;
+    ctx.imageSmoothingQuality = previousQuality;
     ctx.shadowBlur = 0;
   } else {
     // Small fallback while the sprite atlas is loading.
@@ -1186,6 +1189,26 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     if (actions?.length && lastMovementTurnRef.current !== turn) {
       const startPositions = new Map(positionsRef.current);
       roundStartPositionsRef.current = startPositions;
+
+      // First predict a short evasive step for every fighter. Targets are
+      // moving too, so attackers do not all converge on a stationary point.
+      const projectedPositions = new Map<string, ArenaPosition>();
+      actions.forEach((action, index) => {
+        const from = startPositions.get(action.attackerId);
+        const target = startPositions.get(action.targetId);
+        if (!from || !target) return;
+        const dx = target.x - from.x;
+        const dy = target.y - from.y;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const evasiveStep = Math.min(72, distance * 0.18);
+        const sideStep = Math.sin((index + 1) * 2.17) * 18;
+        projectedPositions.set(action.attackerId, clampArenaPosition({
+          x: from.x + Math.cos(angle) * evasiveStep - Math.sin(angle) * sideStep,
+          y: from.y + Math.sin(angle) * evasiveStep + Math.cos(angle) * sideStep,
+        }));
+      });
+
       const attackersByTarget = new Map<string, BattleAction[]>();
       actions.forEach((action) => {
         const group = attackersByTarget.get(action.targetId) ?? [];
@@ -1195,23 +1218,47 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
       const nextPlans = new Map<string, ArenaMovementPlan>();
       attackersByTarget.forEach((targetActions, targetId) => {
-        const targetPosition = startPositions.get(targetId);
+        const targetPosition = projectedPositions.get(targetId) ?? startPositions.get(targetId);
         if (!targetPosition) return;
+
         targetActions.forEach((action, index) => {
           const from = startPositions.get(action.attackerId);
           if (!from) return;
-          const baseAngle = Math.atan2(from.y - targetPosition.y, from.x - targetPosition.x);
-          const spreadAngle = (index - (targetActions.length - 1) / 2) * 0.54;
-          const angle = baseAngle + spreadAngle;
-          const radius = 45 + Math.floor(index / 7) * 14;
-          const to = clampArenaPosition({
-            x: targetPosition.x + Math.cos(angle) * radius,
-            y: targetPosition.y + Math.sin(angle) * radius,
-          });
+
+          const dx = targetPosition.x - from.x;
+          const dy = targetPosition.y - from.y;
+          const distance = Math.max(1, Math.hypot(dx, dy));
+          const heading = Math.atan2(dy, dx);
+          const lane = index - (targetActions.length - 1) / 2;
+          let destination: ArenaPosition;
+
+          if (distance > 115) {
+            // Move only part of the distance in one wave. A distant duel can
+            // therefore travel across several parts of the stadium over time.
+            const step = Math.min(118, distance - 82);
+            const side = lane * 17;
+            destination = {
+              x: from.x + Math.cos(heading) * step - Math.sin(heading) * side,
+              y: from.y + Math.sin(heading) * step + Math.cos(heading) * side,
+            };
+          } else {
+            // When already close, circle/strafe around the target instead of
+            // stopping in one tight pile. Each attacker gets a different lane.
+            const orbitDirection = action.attackerId.charCodeAt(0) % 2 === 0 ? 1 : -1;
+            const orbitAngle = heading + Math.PI / 2 * orbitDirection + lane * 0.22;
+            const radius = 82 + (Math.abs(lane) % 3) * 15;
+            destination = {
+              x: targetPosition.x + Math.cos(orbitAngle) * radius,
+              y: targetPosition.y + Math.sin(orbitAngle) * radius,
+            };
+          }
+
+          const to = clampArenaPosition(destination);
           nextPlans.set(action.attackerId, { from, to });
           positionsRef.current.set(action.attackerId, to);
         });
       });
+
       movementPlansRef.current = nextPlans;
       lastMovementTurnRef.current = turn;
     }
@@ -1239,14 +1286,30 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     const maxX = livingPoints.length ? Math.max(...livingPoints.map((point) => point.x)) : 600;
     const minY = livingPoints.length ? Math.min(...livingPoints.map((point) => point.y)) : 420;
     const maxY = livingPoints.length ? Math.max(...livingPoints.map((point) => point.y)) : 420;
-    const boundsWidth = Math.max(320, maxX - minX + 130);
-    const boundsHeight = Math.max(250, maxY - minY + 130);
+    const boundsWidth = Math.max(320, maxX - minX + 170);
+    const boundsHeight = Math.max(250, maxY - minY + 160);
+    const fittedZoom = Math.min(1.75, 1120 / boundsWidth, 500 / boundsHeight);
+    const preferredZoom = livingFighters.length <= 1
+      ? 3.25
+      : livingFighters.length <= 4
+        ? 1.55
+        : livingFighters.length <= 10
+          ? 1.25
+          : 1.05;
     const targetZoom = livingFighters.length <= 1
       ? 3.25
-      : Math.max(.88, Math.min(3.25, 1040 / boundsWidth, 500 / boundsHeight));
+      : Math.max(.9, Math.min(preferredZoom, fittedZoom));
+    const averageCenter = livingPoints.length
+      ? {
+          x: livingPoints.reduce((sum, point) => sum + point.x, 0) / livingPoints.length,
+          y: livingPoints.reduce((sum, point) => sum + point.y, 0) / livingPoints.length,
+        }
+      : { x: 600, y: 420 };
+    // Keep some stadium context visible rather than pinning every fight to
+    // the exact center of the viewport.
     const targetCenter = {
-      x: (minX + maxX) / 2,
-      y: (minY + maxY) / 2,
+      x: 600 + (averageCenter.x - 600) * 0.62,
+      y: 420 + (averageCenter.y - 420) * 0.62,
     };
 
     const startCamera = { ...cameraRef.current };
@@ -1305,9 +1368,23 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
       // Attack trails start where the characters were at the beginning of the wave.
       (actions ?? []).forEach((action, index) => {
-        const source = roundStartPositions.get(action.attackerId);
-        const target = roundStartPositions.get(action.targetId);
-        if (!source || !target) return;
+        const sourceStart = roundStartPositions.get(action.attackerId);
+        const targetStart = roundStartPositions.get(action.targetId);
+        if (!sourceStart || !targetStart) return;
+        const sourcePlan = movementPlansRef.current.get(action.attackerId);
+        const targetPlan = movementPlansRef.current.get(action.targetId);
+        const source = sourcePlan
+          ? {
+              x: sourcePlan.from.x + (sourcePlan.to.x - sourcePlan.from.x) * eased,
+              y: sourcePlan.from.y + (sourcePlan.to.y - sourcePlan.from.y) * eased,
+            }
+          : sourceStart;
+        const target = targetPlan
+          ? {
+              x: targetPlan.from.x + (targetPlan.to.x - targetPlan.from.x) * eased,
+              y: targetPlan.from.y + (targetPlan.to.y - targetPlan.from.y) * eased,
+            }
+          : targetStart;
 
         const dx = target.x - source.x;
         const dy = target.y - source.y;
