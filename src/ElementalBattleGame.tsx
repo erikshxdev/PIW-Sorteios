@@ -121,7 +121,7 @@ function calculateBaseDamage(durationMinutes: number): number {
   // Everyone attacks once per wave. The expected incoming hits per fighter are
   // close to one per wave; the margin compensates for immunities and overkill.
   const expectedEffectiveness = averageTypeEffectiveness();
-  return Math.max(0.01, Math.round((100 / (plannedRounds * expectedEffectiveness)) * 1.25 * 1000) / 1000);
+  return Math.max(0.01, Math.round((100 / (plannedRounds * expectedEffectiveness)) * 1.35 * 1000) / 1000);
 }
 
 function formatDamage(value: number): string {
@@ -191,7 +191,7 @@ function resolveTurn(current: BattleState): BattleState {
 
   let survivors = updatedFighters.filter((fighter) => fighter.alive);
   const nextTurn = current.turn + 1;
-  const defeatedThisWave = alive.filter((fighter) =>
+  let defeatedThisWave = alive.filter((fighter) =>
     !updatedFighters.some((updated) => updated.id === fighter.id && updated.alive),
   );
 
@@ -205,6 +205,7 @@ function resolveTurn(current: BattleState): BattleState {
     );
     tieBreakWinner = updatedFighters.find((fighter) => fighter.id === lastStandId) ?? null;
     survivors = tieBreakWinner ? [tieBreakWinner] : [];
+    if (tieBreakWinner) defeatedThisWave = defeatedThisWave.filter((fighter) => fighter.id !== tieBreakWinner?.id);
   }
 
   const actionLogs: BattleLogEntry[] = actions.slice(-12).map((action, index) => {
