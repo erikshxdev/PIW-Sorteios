@@ -66,7 +66,7 @@ A aba **Jogos** começa com o minijogo **Batalha Elemental**:
 - É possível pausar, continuar e iniciar uma nova batalha. O registro mostra ataques simultâneos, alvos concentrados, golpes efetivos, imunidades e eliminações.
 - A batalha é independente da roleta e não altera o histórico de prêmios. A simulação acontece no navegador e não é persistida após recarregar a página.
 
-Os tipos, as combinações permitidas e a tabela elemental estão isolados em `src/ElementalBattleGame.tsx`. Os sprites usados na arena ficam em `public/sprites/elemental-creatures.webp`.
+Os tipos, as combinações permitidas e a tabela elemental estão isolados em `src/ElementalBattleGame.tsx`. Os sprites usados na arena ficam em `public/sprites/elemental-creatures.png`.
 
 ## Configurar a Twitch
 
