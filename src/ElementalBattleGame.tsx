@@ -1095,33 +1095,44 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       // A brief knockout toast names the players removed in this wave, then fades away.
       const knockoutNotice = knockoutNoticeRef.current;
       const knockoutAge = knockoutNotice ? now - knockoutNotice.startedAt : Number.POSITIVE_INFINITY;
-      if (knockoutNotice && knockoutAge < 1650) {
-        const fade = knockoutAge < 1050 ? 1 : Math.max(0, 1 - (knockoutAge - 1050) / 600);
-        const names = knockoutNotice.fighters.slice(0, 3).map((fighter) =>
+      if (knockoutNotice && knockoutAge < 2800) {
+        const fade = knockoutAge < 2100 ? 1 : Math.max(0, 1 - (knockoutAge - 2100) / 700);
+        const labels = knockoutNotice.fighters.map((fighter) =>
           ELEMENT_BY_ID[fighter.elementId].symbol + " " + fighter.name,
         );
-        const extra = knockoutNotice.fighters.length > 3
-          ? " +" + (knockoutNotice.fighters.length - 3) + " outros"
-          : "";
-        const label = names.join("  ·  ") + extra;
+        const rowsPerColumn = Math.ceil(labels.length / 2);
+        const leftColumn = labels.slice(0, rowsPerColumn);
+        const rightColumn = labels.slice(rowsPerColumn);
+        const rowHeight = 11;
+        const boxHeight = 38 + rowsPerColumn * rowHeight;
+        const boxY = Math.max(150, 688 - boxHeight);
 
         ctx.save();
         ctx.globalAlpha = fade;
-        ctx.fillStyle = "rgba(12,19,29,.94)";
-        ctx.strokeStyle = "rgba(229,126,139,.82)";
+        ctx.fillStyle = "rgba(12,19,29,.96)";
+        ctx.strokeStyle = "rgba(229,126,139,.86)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(235, 612, 730, 58, 12);
+        ctx.roundRect(145, boxY, 910, boxHeight, 12);
         ctx.fill();
         ctx.stroke();
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#f0a4ad";
-        ctx.font = "900 10px Inter, system-ui, sans-serif";
-        ctx.fillText(knockoutNotice.fighters.length === 1 ? "PARTICIPANTE ELIMINADO" : "PARTICIPANTES ELIMINADOS", 600, 630);
+        ctx.font = "900 9px Inter, system-ui, sans-serif";
+        ctx.fillText(
+          knockoutNotice.fighters.length === 1 ? "PARTICIPANTE ELIMINADO" : "PARTICIPANTES ELIMINADOS",
+          600,
+          boxY + 13,
+        );
         ctx.fillStyle = "#f3e8ed";
-        ctx.font = "800 13px Inter, system-ui, sans-serif";
-        ctx.fillText(label, 600, 652, 700);
+        ctx.font = "800 8.5px Inter, system-ui, sans-serif";
+        leftColumn.forEach((label, index) => {
+          ctx.fillText(label, 370, boxY + 29 + index * rowHeight, 420);
+        });
+        rightColumn.forEach((label, index) => {
+          ctx.fillText(label, 830, boxY + 29 + index * rowHeight, 420);
+        });
         ctx.restore();
       }
 
@@ -1158,7 +1169,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       }
 
       const animateAttack = hasAnimatedActions && progress < 1;
-      const animateKnockout = knockoutNotice && knockoutAge < 1650;
+      const animateKnockout = knockoutNotice && knockoutAge < 2800;
       if (cameraProgress < 1 || animateAttack || animateKnockout) {
         frame = window.requestAnimationFrame(drawFrame);
       }
@@ -1385,6 +1396,7 @@ export default function ElementalBattleGame({ participants }: Props) {
             </section>
           )}
 
+          {!(battle.status === "finished" && showRanking) && (
           <div className={"elemental-battle-layout" + (battle.status === "finished" ? " is-finished" : "")}>
             <section className="panel elemental-arena">
               <div className="elemental-arena-header">
@@ -1435,6 +1447,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               {battle.status === "paused" && <div className="elemental-paused-note">Batalha pausada pelo organizador.</div>}
             </aside>}
           </div>
+          )}
 
           {battle.status === "finished" && showRanking && (
             <section className="panel elemental-ranking">
@@ -1445,6 +1458,9 @@ export default function ElementalBattleGame({ participants }: Props) {
                 </div>
                 <span className="elemental-ranking-total">{rankingFighters.length} participantes</span>
               </div>
+              <p className="elemental-ranking-note">
+                As posições de participantes eliminados na mesma rodada são definidas por sorteio.
+              </p>
               <div className="elemental-ranking-list">
                 {rankingFighters.map((fighter) => (
                   <div className={"elemental-ranking-row" + (fighter.placement === 1 ? " champion" : "")} key={fighter.id}>
