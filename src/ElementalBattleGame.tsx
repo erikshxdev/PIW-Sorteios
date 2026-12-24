@@ -1159,7 +1159,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     spriteAtlas.onerror = () => {
       if (active) setSpriteReady(false);
     };
-    spriteAtlas.src = "/sprites/elemental-creatures.webp";
+    spriteAtlas.src = "/sprites/elemental-creatures.png";
     return () => {
       active = false;
     };
