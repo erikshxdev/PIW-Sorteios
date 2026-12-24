@@ -386,15 +386,35 @@ interface ElementalArenaCanvasProps {
 const ARENA_WIDTH = 1200;
 const ARENA_HEIGHT = 700;
 
-function arenaPoint(index: number, count: number, spread = 1): { x: number; y: number } {
-  if (count <= 1) return { x: 600, y: 420 };
-  const angle = index * 2.399963229728653;
-  const radius = Math.sqrt((index + 0.45) / Math.max(1, count)) * 0.84 * spread;
-  const wobble = Math.sin(index * 17.17) * 5 * spread;
+interface ArenaPosition {
+  x: number;
+  y: number;
+}
+
+interface ArenaMovementPlan {
+  from: ArenaPosition;
+  to: ArenaPosition;
+}
+
+function clampArenaPosition(position: ArenaPosition): ArenaPosition {
   return {
-    x: 600 + Math.cos(angle) * 440 * radius + wobble,
-    y: 420 + Math.sin(angle) * 196 * radius + Math.cos(index * 9.3) * 3 * spread,
+    x: Math.max(150, Math.min(1050, position.x)),
+    y: Math.max(250, Math.min(585, position.y)),
   };
+}
+
+function randomArenaPosition(occupied: ArenaPosition[]): ArenaPosition {
+  let candidate: ArenaPosition = { x: 600, y: 420 };
+  for (let attempt = 0; attempt < 90; attempt++) {
+    candidate = {
+      x: 175 + Math.random() * 850,
+      y: 275 + Math.random() * 285,
+    };
+    if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 40)) {
+      return candidate;
+    }
+  }
+  return candidate;
 }
 
 function fighterShortName(name: string): string {
@@ -1101,8 +1121,30 @@ function drawElementalProjectile(
 function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: ElementalArenaCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraRef = useRef<ArenaCamera>({ zoom: 1, centerX: 600, centerY: 420 });
-  const lastPointsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const positionsRef = useRef<Map<string, ArenaPosition>>(new Map());
+  const movementPlansRef = useRef<Map<string, ArenaMovementPlan>>(new Map());
+  const roundStartPositionsRef = useRef<Map<string, ArenaPosition>>(new Map());
+  const lastMovementTurnRef = useRef<number | null>(null);
   const knockoutNoticeRef = useRef<{ turn: number; fighters: Fighter[]; startedAt: number } | null>(null);
+  const spriteAtlasRef = useRef<HTMLImageElement | null>(null);
+  const [, setSpriteReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const spriteAtlas = new Image();
+    spriteAtlas.onload = () => {
+      if (!active) return;
+      spriteAtlasRef.current = spriteAtlas;
+      setSpriteReady(true);
+    };
+    spriteAtlas.onerror = () => {
+      if (active) setSpriteReady(false);
+    };
+    spriteAtlas.src = "/sprites/elemental-creatures.webp";
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1114,6 +1156,54 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     canvas.height = ARENA_HEIGHT * pixelRatio;
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
+    // Positions are created once and then persist for the whole battle.
+    // New rounds move combatants to their targets; nobody returns to a home slot.
+    const occupied = Array.from(positionsRef.current.values());
+    fighters.forEach((fighter) => {
+      if (!positionsRef.current.has(fighter.id)) {
+        const position = randomArenaPosition(occupied);
+        positionsRef.current.set(fighter.id, position);
+        occupied.push(position);
+      }
+    });
+
+    if (actions?.length && lastMovementTurnRef.current !== turn) {
+      const startPositions = new Map(positionsRef.current);
+      roundStartPositionsRef.current = startPositions;
+      const attackersByTarget = new Map<string, BattleAction[]>();
+      actions.forEach((action) => {
+        const group = attackersByTarget.get(action.targetId) ?? [];
+        group.push(action);
+        attackersByTarget.set(action.targetId, group);
+      });
+
+      const nextPlans = new Map<string, ArenaMovementPlan>();
+      attackersByTarget.forEach((targetActions, targetId) => {
+        const targetPosition = startPositions.get(targetId);
+        if (!targetPosition) return;
+        targetActions.forEach((action, index) => {
+          const from = startPositions.get(action.attackerId);
+          if (!from) return;
+          const baseAngle = Math.atan2(from.y - targetPosition.y, from.x - targetPosition.x);
+          const spreadAngle = (index - (targetActions.length - 1) / 2) * 0.54;
+          const angle = baseAngle + spreadAngle;
+          const radius = 45 + Math.floor(index / 7) * 14;
+          const to = clampArenaPosition({
+            x: targetPosition.x + Math.cos(angle) * radius,
+            y: targetPosition.y + Math.sin(angle) * radius,
+          });
+          nextPlans.set(action.attackerId, { from, to });
+          positionsRef.current.set(action.attackerId, to);
+        });
+      });
+      movementPlansRef.current = nextPlans;
+      lastMovementTurnRef.current = turn;
+    }
+
+    const roundStartPositions = roundStartPositionsRef.current.size
+      ? roundStartPositionsRef.current
+      : new Map(positionsRef.current);
+    const points = new Map(positionsRef.current);
     const livingFighters = fighters.filter((fighter) => fighter.alive);
     const newEliminations = fighters.filter(
       (fighter) => !fighter.alive && fighter.eliminatedAtTurn === turn,
@@ -1125,37 +1215,23 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         startedAt: performance.now(),
       };
     }
-    const targetZoom = livingFighters.length <= 1
-      ? 3.4
-      : Math.min(3.4, Math.sqrt(Math.max(1, fighters.length) / livingFighters.length));
-    const spread = 1 / targetZoom;
-    const points = new Map<string, { x: number; y: number }>();
-    livingFighters.forEach((fighter, index) => {
-      points.set(fighter.id, arenaPoint(index, livingFighters.length, spread));
-    });
-
-    // Keep the previous position for a fighter eliminated in the latest wave.
-    // Their final projectile can finish its animation, but their creature is no
-    // longer drawn, so the arena stays clean.
-    fighters.forEach((fighter, index) => {
-      if (!points.has(fighter.id)) {
-        points.set(
-          fighter.id,
-          lastPointsRef.current.get(fighter.id) ?? arenaPoint(index, fighters.length),
-        );
-      }
-    });
-    lastPointsRef.current = new Map(points);
 
     const livingPoints = livingFighters
       .map((fighter) => points.get(fighter.id))
-      .filter((point): point is { x: number; y: number } => Boolean(point));
-    const targetCenter = livingPoints.length
-      ? {
-          x: livingPoints.reduce((sum, point) => sum + point.x, 0) / livingPoints.length,
-          y: livingPoints.reduce((sum, point) => sum + point.y, 0) / livingPoints.length,
-        }
-      : { x: 600, y: 420 };
+      .filter((point): point is ArenaPosition => Boolean(point));
+    const minX = livingPoints.length ? Math.min(...livingPoints.map((point) => point.x)) : 600;
+    const maxX = livingPoints.length ? Math.max(...livingPoints.map((point) => point.x)) : 600;
+    const minY = livingPoints.length ? Math.min(...livingPoints.map((point) => point.y)) : 420;
+    const maxY = livingPoints.length ? Math.max(...livingPoints.map((point) => point.y)) : 420;
+    const boundsWidth = Math.max(320, maxX - minX + 130);
+    const boundsHeight = Math.max(250, maxY - minY + 130);
+    const targetZoom = livingFighters.length <= 1
+      ? 3.25
+      : Math.max(.88, Math.min(3.25, 1040 / boundsWidth, 500 / boundsHeight));
+    const targetCenter = {
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
+    };
 
     const startCamera = { ...cameraRef.current };
     const targetCamera: ArenaCamera = {
@@ -1164,8 +1240,10 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       centerY: targetCenter.y,
     };
     const fighterById = new Map(fighters.map((fighter) => [fighter.id, fighter]));
-    const attackByFighter = new Map<string, BattleAction>();
-    (actions ?? []).forEach((action) => attackByFighter.set(action.attackerId, action));
+    const incomingCounts = new Map<string, number>();
+    (actions ?? []).forEach((action) => {
+      incomingCounts.set(action.targetId, (incomingCounts.get(action.targetId) ?? 0) + 1);
+    });
 
     const startTime = performance.now();
     let frame = 0;
@@ -1177,7 +1255,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         ? Math.min(1, Math.max(0, elapsed / TURN_INTERVAL_MS))
         : 1;
       const eased = progress * progress * (3 - 2 * progress);
-      const cameraProgress = Math.min(1, elapsed / 560);
+      const cameraProgress = Math.min(1, elapsed / 600);
       const cameraEase = cameraProgress * cameraProgress * (3 - 2 * cameraProgress);
       const camera: ArenaCamera = {
         zoom: startCamera.zoom + (targetCamera.zoom - startCamera.zoom) * cameraEase,
@@ -1198,25 +1276,22 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       ctx.scale(camera.zoom, camera.zoom);
       ctx.translate(-camera.centerX, -camera.centerY);
 
-      // A soft spotlight keeps the remaining combatants as the focal point.
       if (status === "finished" && winnerId) {
-        const glow = ctx.createRadialGradient(600, 420, 8, 600, 420, 105);
-        glow.addColorStop(0, "rgba(255,225,153,.34)");
-        glow.addColorStop(0.55, "rgba(255,196,104,.12)");
+        const glow = ctx.createRadialGradient(targetCenter.x, targetCenter.y, 8, targetCenter.x, targetCenter.y, 115);
+        glow.addColorStop(0, "rgba(255,225,153,.36)");
+        glow.addColorStop(0.55, "rgba(255,196,104,.13)");
         glow.addColorStop(1, "rgba(255,196,104,0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.ellipse(600, 420, 120, 100, 0, 0, Math.PI * 2);
+        ctx.arc(targetCenter.x, targetCenter.y, 115, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // All attack trails are drawn together, including the final actions from
-      // fighters eliminated in this wave.
+      // Attack trails start where the characters were at the beginning of the wave.
       (actions ?? []).forEach((action, index) => {
-        const source = points.get(action.attackerId);
-        const target = points.get(action.targetId);
-        const attacker = fighterById.get(action.attackerId);
-        if (!source || !target || !attacker) return;
+        const source = roundStartPositions.get(action.attackerId);
+        const target = roundStartPositions.get(action.targetId);
+        if (!source || !target) return;
 
         const dx = target.x - source.x;
         const dy = target.y - source.y;
@@ -1230,7 +1305,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         };
         drawElementalProjectile(
           ctx,
-          attacker,
+          action.attackTypeId,
           source,
           target,
           control,
@@ -1241,45 +1316,47 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         );
       });
 
-      // Only living participants are drawn. The camera recenters and tightens
-      // around them as the field empties.
+      // Survivors travel toward their selected targets and stay at the new position.
       livingFighters.forEach((fighter) => {
-        const point = points.get(fighter.id);
-        if (!point) return;
-        const outgoing = attackByFighter.get(fighter.id);
-        const target = outgoing ? points.get(outgoing.targetId) : undefined;
-        let offsetX = 0;
-        let offsetY = 0;
-        if (target && status === "running" && progress < 1) {
-          const lunge = Math.sin(progress * Math.PI) * 0.35;
-          offsetX += (target.x - point.x) * lunge;
-          offsetY += (target.y - point.y) * lunge;
+        const destination = points.get(fighter.id);
+        if (!destination) return;
+        const plan = movementPlansRef.current.get(fighter.id);
+        let currentPoint = destination;
+        let walkingBob = 0;
+        if (plan && hasAnimatedActions && progress < 1) {
+          currentPoint = {
+            x: plan.from.x + (plan.to.x - plan.from.x) * eased,
+            y: plan.from.y + (plan.to.y - plan.from.y) * eased,
+          };
+          walkingBob = Math.abs(Math.sin(progress * Math.PI * 5)) * 2.2;
         }
-        const incoming = (actions ?? []).filter((action) => action.targetId === fighter.id).length;
-        if (incoming > 0 && status === "running" && progress > 0.48 && progress < 0.95) {
-          const shake = Math.sin(progress * 62 + point.x) * Math.min(5, incoming * 1.25) * (1 - progress * 0.35);
+        const incoming = incomingCounts.get(fighter.id) ?? 0;
+        let offsetX = 0;
+        let offsetY = -walkingBob;
+        if (incoming > 0 && hasAnimatedActions && progress > 0.48 && progress < 0.95) {
+          const shake = Math.sin(progress * 62 + currentPoint.x) * Math.min(5, incoming * 1.25) * (1 - progress * 0.35);
           offsetX += shake;
-          offsetY += Math.cos(progress * 55 + point.y) * Math.min(3, incoming * .7);
+          offsetY += Math.cos(progress * 55 + currentPoint.y) * Math.min(3, incoming * .7);
         }
         drawCreature(
           ctx,
           fighter,
-          point,
+          currentPoint,
           { x: offsetX, y: offsetY },
           incoming,
           fighter.id === winnerId,
+          spriteAtlasRef.current,
         );
       });
 
       ctx.restore();
 
-      // A brief knockout toast names the players removed in this wave, then fades away.
       const knockoutNotice = knockoutNoticeRef.current;
       const knockoutAge = knockoutNotice ? now - knockoutNotice.startedAt : Number.POSITIVE_INFINITY;
       if (knockoutNotice && knockoutAge < 2800) {
         const fade = knockoutAge < 2100 ? 1 : Math.max(0, 1 - (knockoutAge - 2100) / 700);
         const labels = knockoutNotice.fighters.map((fighter) =>
-          ELEMENT_BY_ID[fighter.elementId].symbol + " " + fighter.name,
+          formatTypingSymbols(fighter.elementIds) + " " + fighter.name,
         );
         const rowsPerColumn = Math.ceil(labels.length / 2);
         const leftColumn = labels.slice(0, rowsPerColumn);
@@ -1317,7 +1394,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         ctx.restore();
       }
 
-      // Ambient sparks remain in the stadium's fixed camera space.
+      // Ambient arena sparks remain in fixed camera space.
       for (let i = 0; i < 24; i++) {
         const phase = now / 900 + i * 1.7;
         const x = 95 + ((i * 197 + phase * 7) % 1010);
@@ -1330,21 +1407,24 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         const champion = fighterById.get(winnerId);
         if (champion) {
           ctx.save();
-          ctx.fillStyle = "rgba(16,22,31,.88)";
-          ctx.strokeStyle = "rgba(237,207,136,.7)";
+          ctx.fillStyle = "rgba(16,22,31,.9)";
+          ctx.strokeStyle = "rgba(237,207,136,.75)";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.roundRect(375, 105, 450, 58, 13);
+          ctx.roundRect(375, 105, 450, 66, 13);
           ctx.fill();
           ctx.stroke();
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillStyle = "#edcf88";
           ctx.font = "900 10px Inter, system-ui, sans-serif";
-          ctx.fillText("CAMPEÃO DA ARENA", 600, 124);
+          ctx.fillText("CAMPEÃO DA ARENA", 600, 122);
           ctx.fillStyle = "#fff4d8";
           ctx.font = "900 19px Inter, system-ui, sans-serif";
-          ctx.fillText(champion.name, 600, 146);
+          ctx.fillText(champion.name, 600, 144);
+          ctx.fillStyle = "#edcf88";
+          ctx.font = "800 10px Inter, system-ui, sans-serif";
+          ctx.fillText(formatTypingSymbols(champion.elementIds) + "  " + formatTyping(champion.elementIds), 600, 160);
           ctx.restore();
         }
       }
@@ -1358,7 +1438,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
     frame = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(frame);
-  }, [fighters, actions, status, turn, winnerId]);
+  }, [fighters, actions, status, turn, winnerId, spriteReady]);
 
   return (
     <div className="elemental-scene-shell">
@@ -1366,12 +1446,12 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         ref={canvasRef}
         className="elemental-arena-canvas"
         role="img"
-        aria-label="Arena de batalha elemental com câmera dinâmica, participantes vivos e ataques com efeitos elementais"
+        aria-label="Arena com criaturas elementais originais, movimentação livre, câmera dinâmica e ataques com os dezoito tipos"
       />
       <div className="elemental-scene-footer">
         <span><i className="scene-dot alive" /> Vivo</span>
         <span>Eliminados recebem aviso temporário</span>
-        <span>Emblema sobre a criatura = elemento</span>
+        <span>Emblemas sobre as criaturas = tipos</span>
       </div>
     </div>
   );
