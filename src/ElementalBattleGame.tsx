@@ -25,6 +25,7 @@ interface Fighter {
   hp: number;
   alive: boolean;
   eliminatedAtTurn: number | null;
+  placement: number | null;
 }
 
 interface BattleLogEntry {
@@ -144,6 +145,9 @@ function resolveTurn(current: BattleState): BattleState {
     const winner = alive[0] ?? null;
     return {
       ...current,
+      fighters: current.fighters.map((fighter) =>
+        fighter.id === winner?.id ? { ...fighter, placement: 1 } : fighter,
+      ),
       status: "finished",
       winnerId: winner?.id ?? null,
       action: null,
@@ -213,6 +217,19 @@ function resolveTurn(current: BattleState): BattleState {
     survivors = tieBreakWinner ? [tieBreakWinner] : [];
     if (tieBreakWinner) defeatedThisWave = defeatedThisWave.filter((fighter) => fighter.id !== tieBreakWinner?.id);
   }
+
+  const previouslyEliminated = current.fighters.filter((fighter) => !fighter.alive).length;
+  const sameWaveRanking = [...defeatedThisWave].sort(() => Math.random() - 0.5);
+  const placementById = new Map<string, number>();
+  sameWaveRanking.forEach((fighter, index) => {
+    placementById.set(fighter.id, current.fighters.length - previouslyEliminated - index);
+  });
+  updatedFighters = updatedFighters.map((fighter) => {
+    const placement = placementById.get(fighter.id);
+    if (placement !== undefined) return { ...fighter, placement };
+    if (survivors.length === 1 && survivors[0].id === fighter.id) return { ...fighter, placement: 1 };
+    return fighter;
+  });
 
   const actionLogs: BattleLogEntry[] = actions.slice(-12).map((action, index) => {
     const attacker = alive.find((fighter) => fighter.id === action.attackerId);
@@ -904,6 +921,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraRef = useRef<ArenaCamera>({ zoom: 1, centerX: 600, centerY: 420 });
   const lastPointsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  const knockoutNoticeRef = useRef<{ turn: number; fighters: Fighter[]; startedAt: number } | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -916,6 +934,16 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     const livingFighters = fighters.filter((fighter) => fighter.alive);
+    const newEliminations = fighters.filter(
+      (fighter) => !fighter.alive && fighter.eliminatedAtTurn === turn,
+    );
+    if (newEliminations.length && knockoutNoticeRef.current?.turn !== turn) {
+      knockoutNoticeRef.current = {
+        turn,
+        fighters: newEliminations,
+        startedAt: performance.now(),
+      };
+    }
     const targetZoom = livingFighters.length <= 1
       ? 3.4
       : Math.min(3.4, Math.sqrt(SIMULATION_COUNT / livingFighters.length));
@@ -963,7 +991,8 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
     const drawFrame = (now: number) => {
       const elapsed = now - startTime;
-      const progress = status === "running" && actions?.length
+      const hasAnimatedActions = Boolean(actions?.length) && (status === "running" || status === "finished");
+      const progress = hasAnimatedActions
         ? Math.min(1, Math.max(0, elapsed / TURN_INTERVAL_MS))
         : 1;
       const eased = progress * progress * (3 - 2 * progress);
@@ -1063,6 +1092,39 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
       ctx.restore();
 
+      // A brief knockout toast names the players removed in this wave, then fades away.
+      const knockoutNotice = knockoutNoticeRef.current;
+      const knockoutAge = knockoutNotice ? now - knockoutNotice.startedAt : Number.POSITIVE_INFINITY;
+      if (knockoutNotice && knockoutAge < 1650) {
+        const fade = knockoutAge < 1050 ? 1 : Math.max(0, 1 - (knockoutAge - 1050) / 600);
+        const names = knockoutNotice.fighters.slice(0, 3).map((fighter) =>
+          ELEMENT_BY_ID[fighter.elementId].symbol + " " + fighter.name,
+        );
+        const extra = knockoutNotice.fighters.length > 3
+          ? " +" + (knockoutNotice.fighters.length - 3) + " outros"
+          : "";
+        const label = names.join("  ·  ") + extra;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = "rgba(12,19,29,.94)";
+        ctx.strokeStyle = "rgba(229,126,139,.82)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(235, 612, 730, 58, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#f0a4ad";
+        ctx.font = "900 10px Inter, system-ui, sans-serif";
+        ctx.fillText(knockoutNotice.fighters.length === 1 ? "PARTICIPANTE ELIMINADO" : "PARTICIPANTES ELIMINADOS", 600, 630);
+        ctx.fillStyle = "#f3e8ed";
+        ctx.font = "800 13px Inter, system-ui, sans-serif";
+        ctx.fillText(label, 600, 652, 700);
+        ctx.restore();
+      }
+
       // Ambient sparks remain in the stadium's fixed camera space.
       for (let i = 0; i < 24; i++) {
         const phase = now / 900 + i * 1.7;
@@ -1095,8 +1157,9 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         }
       }
 
-      const animateAttack = status === "running" && Boolean(actions?.length) && progress < 1;
-      if (cameraProgress < 1 || animateAttack) {
+      const animateAttack = hasAnimatedActions && progress < 1;
+      const animateKnockout = knockoutNotice && knockoutAge < 1650;
+      if (cameraProgress < 1 || animateAttack || animateKnockout) {
         frame = window.requestAnimationFrame(drawFrame);
       }
     };
@@ -1115,164 +1178,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
       />
       <div className="elemental-scene-footer">
         <span><i className="scene-dot alive" /> Vivo</span>
-        <span>Eliminados aparecem na lista ao lado</span>
-        <span>Emblema sobre a criatura = elemento</span>
-      </div>
-    </div>
-  );
-}
-
-
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = ARENA_WIDTH * pixelRatio;
-    canvas.height = ARENA_HEIGHT * pixelRatio;
-    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-
-    const points = new Map<string, { x: number; y: number }>();
-    fighters.forEach((fighter, index) => points.set(fighter.id, arenaPoint(index, fighters.length)));
-    const attackByFighter = new Map<string, BattleAction>();
-    const incomingCounts = new Map<string, number>();
-    (actions ?? []).forEach((action) => {
-      attackByFighter.set(action.attackerId, action);
-      incomingCounts.set(action.targetId, (incomingCounts.get(action.targetId) ?? 0) + 1);
-    });
-
-    const startTime = performance.now();
-    let frame = 0;
-
-    const drawFrame = (now: number) => {
-      const progress = status === "running" && actions?.length
-        ? Math.min(1, Math.max(0, (now - startTime) / TURN_INTERVAL_MS))
-        : 1;
-      const eased = progress * progress * (3 - 2 * progress);
-
-      drawArenaBackground(
-        ctx,
-        turn,
-        fighters.filter((fighter) => fighter.alive).length,
-        fighters.length,
-      );
-
-      // Every living fighter gets an independent target. All attack trails are
-      // visible together so pile-ons and crossfire read as one chaotic wave.
-      (actions ?? []).forEach((action, index) => {
-        const source = points.get(action.attackerId);
-        const target = points.get(action.targetId);
-        const attacker = fighters.find((fighter) => fighter.id === action.attackerId);
-        if (!source || !target || !attacker) return;
-
-        const dx = target.x - source.x;
-        const dy = target.y - source.y;
-        const distance = Math.max(1, Math.hypot(dx, dy));
-        const perpendicularX = -dy / distance;
-        const perpendicularY = dx / distance;
-        const bend = ((index % 5) - 2) * 10;
-        const controlX = (source.x + target.x) / 2 + perpendicularX * bend;
-        const controlY = (source.y + target.y) / 2 + perpendicularY * bend - 12;
-        const color = ELEMENT_BY_ID[attacker.elementId].color;
-
-        ctx.save();
-        ctx.globalAlpha = action.effectiveness === 0 ? 0.23 : 0.5;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = action.effectiveness > 1 ? 2.8 : 1.8;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = action.effectiveness > 1 ? 13 : 7;
-        ctx.beginPath();
-        ctx.moveTo(source.x, source.y);
-        ctx.quadraticCurveTo(controlX, controlY, target.x, target.y);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-
-        const projectileT = Math.min(1, Math.max(0, eased * 1.28));
-        const inverseT = 1 - projectileT;
-        const projectileX = inverseT * inverseT * source.x + 2 * inverseT * projectileT * controlX + projectileT * projectileT * target.x;
-        const projectileY = inverseT * inverseT * source.y + 2 * inverseT * projectileT * controlY + projectileT * projectileT * target.y;
-        if (progress < 0.92) {
-          ctx.beginPath();
-          ctx.arc(projectileX, projectileY, action.effectiveness > 1 ? 5.5 : 4, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.globalAlpha = 0.95;
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 15;
-          ctx.fill();
-        }
-        if (progress > 0.55 && progress < 1) {
-          const impactSize = 8 + Math.sin(progress * Math.PI * 5 + index) * 4;
-          ctx.beginPath();
-          ctx.arc(target.x, target.y, impactSize, 0, Math.PI * 2);
-          ctx.strokeStyle = action.effectiveness === 0 ? "#c6adf6" : color;
-          ctx.globalAlpha = (1 - progress) * 1.25;
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-        ctx.restore();
-      });
-
-      // Draw each creature after projectiles; the attacker lunges toward its
-      // own target while hit targets shake from incoming attacks.
-      fighters.forEach((fighter) => {
-        const point = points.get(fighter.id);
-        if (!point) return;
-        const outgoing = attackByFighter.get(fighter.id);
-        const target = outgoing ? points.get(outgoing.targetId) : undefined;
-        let offsetX = 0;
-        let offsetY = 0;
-        if (target && status === "running" && progress < 1) {
-          const lunge = Math.sin(progress * Math.PI) * 0.35;
-          offsetX += (target.x - point.x) * lunge;
-          offsetY += (target.y - point.y) * lunge;
-        }
-        const incoming = incomingCounts.get(fighter.id) ?? 0;
-        if (incoming > 0 && status === "running" && progress > 0.48 && progress < 0.95) {
-          const shake = Math.sin(progress * 62 + point.x) * Math.min(5, incoming * 1.25) * (1 - progress * 0.35);
-          offsetX += shake;
-          offsetY += Math.cos(progress * 55 + point.y) * Math.min(3, incoming * .7);
-        }
-        drawCreature(
-          ctx,
-          fighter,
-          point,
-          { x: offsetX, y: offsetY },
-          incoming,
-          fighter.id === winnerId,
-        );
-      });
-
-      // Ambient arena sparks.
-      for (let i = 0; i < 24; i++) {
-        const phase = now / 900 + i * 1.7;
-        const x = 95 + ((i * 197 + phase * 7) % 1010);
-        const y = 190 + ((i * 61 + Math.sin(phase) * 10) % 440);
-        ctx.fillStyle = "rgba(226,244,222,.18)";
-        ctx.fillRect(x, y, 2, 2);
-      }
-
-      if (status === "running" && actions?.length && progress < 1) {
-        frame = window.requestAnimationFrame(drawFrame);
-      }
-    };
-
-    frame = window.requestAnimationFrame(drawFrame);
-    return () => window.cancelAnimationFrame(frame);
-  }, [fighters, actions, status, turn, winnerId]);
-
-  return (
-    <div className="elemental-scene-shell">
-      <canvas
-        ref={canvasRef}
-        className="elemental-arena-canvas"
-        role="img"
-        aria-label="Arena de batalha elemental com os participantes, seus elementos e ataques simultâneos"
-      />
-      <div className="elemental-scene-footer">
-        <span><i className="scene-dot alive" /> Vivo</span>
-        <span><i className="scene-dot defeated" /> Derrotado</span>
+        <span>Eliminados recebem aviso temporário</span>
         <span>Emblema sobre a criatura = elemento</span>
       </div>
     </div>
@@ -1284,6 +1190,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const [showRules, setShowRules] = useState(false);
   const [simulationMode, setSimulationMode] = useState(true);
   const [selectedDuration, setSelectedDuration] = useState(1);
+  const [showRanking, setShowRanking] = useState(false);
 
   const simulatedParticipants = useMemo(
     () => Array.from({ length: SIMULATION_COUNT }, (_, index) => ({
@@ -1299,9 +1206,9 @@ export default function ElementalBattleGame({ participants }: Props) {
     [battle],
   );
   const winner = battle?.fighters.find((fighter) => fighter.id === battle.winnerId) ?? null;
-  const eliminatedFighters = battle?.fighters
-    .filter((fighter) => !fighter.alive && fighter.id !== battle.winnerId)
-    .sort((a, b) => (b.eliminatedAtTurn ?? 0) - (a.eliminatedAtTurn ?? 0)) ?? [];
+  const rankingFighters = battle?.fighters.slice().sort(
+    (a, b) => (a.placement ?? Number.MAX_SAFE_INTEGER) - (b.placement ?? Number.MAX_SAFE_INTEGER),
+  ) ?? [];
   const recentLogs = battle?.log.slice().reverse() ?? [];
 
   useEffect(() => {
@@ -1330,6 +1237,7 @@ export default function ElementalBattleGame({ participants }: Props) {
 
   const startBattle = () => {
     if (activeParticipants.length < 2) return;
+    setShowRanking(false);
     const fighters: Fighter[] = activeParticipants.map((participant) => ({
       id: participant.id,
       name: participant.name,
@@ -1337,6 +1245,7 @@ export default function ElementalBattleGame({ participants }: Props) {
       hp: 100,
       alive: true,
       eliminatedAtTurn: null,
+      placement: null,
     }));
     const baseDamage = calculateBaseDamage(selectedDuration);
     setBattle({
@@ -1366,7 +1275,10 @@ export default function ElementalBattleGame({ participants }: Props) {
     });
   };
 
-  const resetBattle = () => setBattle(null);
+  const resetBattle = () => {
+    setBattle(null);
+    setShowRanking(false);
+  };
 
   return (
     <>
@@ -1458,7 +1370,7 @@ export default function ElementalBattleGame({ participants }: Props) {
 
       {battle && (
         <>
-          {battle.status === "finished" && winner && (
+          {battle.status === "finished" && winner && !showRanking && (
             <section className="elemental-champion">
               <div className="elemental-champion-symbol">{ELEMENT_BY_ID[winner.elementId].symbol}</div>
               <div>
@@ -1467,10 +1379,13 @@ export default function ElementalBattleGame({ participants }: Props) {
                 <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.attacks.toLocaleString("pt-BR")} ataques simultâneos e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
               </div>
               <Trophy className="elemental-champion-trophy" size={31} />
+              <button className="elemental-primary-button elemental-ok-button" type="button" onClick={() => setShowRanking(true)}>
+                OK
+              </button>
             </section>
           )}
 
-          <div className="elemental-battle-layout">
+          <div className={"elemental-battle-layout" + (battle.status === "finished" ? " is-finished" : "")}>
             <section className="panel elemental-arena">
               <div className="elemental-arena-header">
                 <div>
@@ -1487,7 +1402,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                 </div>
               </div>
 
-              {battle.action && battle.status !== "assigning" && (
+              {battle.action && battle.status !== "assigning" && battle.status !== "finished" && (
                 <div className={"elemental-last-action " + (battle.action.every((action) => action.effectiveness === 0) ? "immune" : battle.action.some((action) => action.effectiveness > 1) ? "effective" : "")}>
                   <Zap size={15} />
                   <span>{battle.actionSummary}</span>
@@ -1504,7 +1419,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               />
             </section>
 
-            <aside className="panel elemental-log-panel">
+            {battle.status !== "finished" && <aside className="panel elemental-log-panel">
               <div className="panel-title">
                 <div><span className="eyebrow">AO VIVO</span><h2>Registro da batalha</h2></div>
                 <span className="elemental-log-count">{battle.log.length}</span>
@@ -1517,27 +1432,40 @@ export default function ElementalBattleGame({ participants }: Props) {
                   </div>
                 )) : <p className="empty-inline">Aguardando o primeiro ataque.</p>}
               </div>
-              <section className="elemental-eliminated">
-                <div className="elemental-eliminated-header">
-                  <div>
-                    <span className="eyebrow">FORA DE COMBATE</span>
-                    <h3>Participantes eliminados</h3>
-                  </div>
-                  <span className="elemental-eliminated-count">{eliminatedFighters.length}</span>
-                </div>
-                <div className="elemental-eliminated-list">
-                  {eliminatedFighters.length ? eliminatedFighters.map((fighter) => (
-                    <div className="elemental-eliminated-item" key={fighter.id}>
-                      <span className="elemental-eliminated-symbol">{ELEMENT_BY_ID[fighter.elementId].symbol}</span>
-                      <span className="elemental-eliminated-name">{fighter.name}</span>
-                      <small>Rodada {fighter.eliminatedAtTurn ?? "—"}</small>
-                    </div>
-                  )) : <p className="elemental-eliminated-empty">Ninguém foi eliminado ainda.</p>}
-                </div>
-              </section>
               {battle.status === "paused" && <div className="elemental-paused-note">Batalha pausada pelo organizador.</div>}
-            </aside>
+            </aside>}
           </div>
+
+          {battle.status === "finished" && showRanking && (
+            <section className="panel elemental-ranking">
+              <div className="elemental-ranking-header">
+                <div>
+                  <span className="eyebrow">RESULTADO FINAL</span>
+                  <h2>Ranking da batalha</h2>
+                </div>
+                <span className="elemental-ranking-total">{rankingFighters.length} participantes</span>
+              </div>
+              <div className="elemental-ranking-list">
+                {rankingFighters.map((fighter) => (
+                  <div className={"elemental-ranking-row" + (fighter.placement === 1 ? " champion" : "")} key={fighter.id}>
+                    <span className="elemental-ranking-position">{fighter.placement ?? "—"}º</span>
+                    <span className="elemental-ranking-element">{ELEMENT_BY_ID[fighter.elementId].symbol}</span>
+                    <div className="elemental-ranking-player">
+                      <strong>{fighter.name}</strong>
+                      <small>
+                        {fighter.placement === 1
+                          ? "CAMPEÃO"
+                          : "Eliminado na rodada " + (fighter.eliminatedAtTurn ?? "—")}
+                      </small>
+                    </div>
+                    {fighter.placement === 1
+                      ? <Trophy className="elemental-ranking-trophy" size={18} />
+                      : <span className="elemental-ranking-status">Eliminado</span>}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 
