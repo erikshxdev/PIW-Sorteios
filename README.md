@@ -52,7 +52,7 @@ npm install
 
 A aba **Jogos** começa com o minijogo **Batalha Elemental**:
 - Usa os participantes ativos cadastrados na aba Sorteio; ganhadores que ainda estão em pausa não entram.
-- Cada participante recebe um elemento aleatório entre Fogo, Água, Sombrio, Terra, Psíquico, Elétrico, Planta, Gelo, Luz, Vento, Metal e Veneno. Elementos repetidos são permitidos.
+- Cada participante recebe um elemento aleatório entre Fogo, Água, Sombrio, Terra, Psíquico, Elétrico, Planta, Gelo, Fada, Voador, Aço e Veneno. Elementos repetidos são permitidos.
 - A cada ação, o atacante e o alvo são escolhidos aleatoriamente.
 - Cada combatente começa com 100 HP. O dano respeita efetividade (2×), resistência (0,5×) e imunidade (0×).
 - Imunidades bloqueiam completamente o dano do elemento correspondente. A batalha termina quando resta apenas um participante vivo.
