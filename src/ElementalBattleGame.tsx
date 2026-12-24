@@ -577,7 +577,7 @@ function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive:
   ctx.restore();
 }
 
-const SPRITE_CELL_SIZE = 20;
+const SPRITE_CELL_SIZE = 24;
 
 function drawCreature(
   ctx: CanvasRenderingContext2D,
