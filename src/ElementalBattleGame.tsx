@@ -125,9 +125,14 @@ const UNUSED_DUAL_COMBINATIONS = new Set([
 ]);
 
 function assignRandomTyping(): ElementId[] {
-  const primary = ELEMENTS[randomInt(0, ELEMENTS.length - 1)].id;
-  if (Math.random() >= 0.3) return [primary];
+  // Stage 1: decide mono-typing or dual-typing before rolling any type.
+  const hasDualTyping = Math.random() < 0.3;
 
+  // Stage 2: roll the primary type.
+  const primary = ELEMENTS[randomInt(0, ELEMENTS.length - 1)].id;
+  if (!hasDualTyping) return [primary];
+
+  // Stage 3: only choose a secondary type if that exact pair exists officially.
   const validSecondary = ELEMENTS.filter((element) =>
     element.id !== primary && !UNUSED_DUAL_COMBINATIONS.has(typePairKey(primary, element.id)),
   );
@@ -286,7 +291,15 @@ function resolveTurn(current: BattleState): BattleState {
   }
 
   const previouslyEliminated = current.fighters.filter((fighter) => !fighter.alive).length;
-  const sameWaveRanking = [...defeatedThisWave].sort(() => Math.random() - 0.5);
+  const sameWaveRanking = [...defeatedThisWave];
+  // Fisher-Yates: randomly order participants eliminated in the same wave.
+  for (let index = sameWaveRanking.length - 1; index > 0; index--) {
+    const swapIndex = randomInt(0, index);
+    [sameWaveRanking[index], sameWaveRanking[swapIndex]] = [
+      sameWaveRanking[swapIndex],
+      sameWaveRanking[index],
+    ];
+  }
   const placementById = new Map<string, number>();
   sameWaveRanking.forEach((fighter, index) => {
     placementById.set(fighter.id, current.fighters.length - previouslyEliminated - index);
