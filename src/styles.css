@@ -917,3 +917,10 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
   .elemental-ranking { padding: 12px; }
   .elemental-ranking-row { grid-template-columns: 32px 26px minmax(0,1fr) auto; gap: 7px; padding: 7px; }
 }
+
+.elemental-ranking-note {
+  margin: -4px 0 12px;
+  color: #8698ad;
+  font-size: 9px;
+  line-height: 1.5;
+}
