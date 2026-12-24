@@ -220,7 +220,7 @@ export default function App() {
   );
   const drawEligible = useMemo(
     () => [...(twitchConnected ? eligible : []), ...testParticipants.filter((person) => !data.settings.subsOnly || person.isSub)],
-    [eligible, testParticipants, twitchConnected],
+    [eligible, testParticipants, twitchConnected, data.settings.subsOnly],
   );
   const gameParticipants = useMemo(
     () => [
