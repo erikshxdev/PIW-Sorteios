@@ -61,7 +61,7 @@ const ELEMENTS: ElementInfo[] = [
   { id: "plant", name: "Planta", symbol: "🌿", color: "#72bd73", description: "Natureza e crescimento." },
   { id: "ice", name: "Gelo", symbol: "❄️", color: "#79cbd5", description: "Frio e congelamento." },
   { id: "fairy", name: "Fada", symbol: "✨", color: "#ebd17e", description: "Magia e encantamento." },
-  { id: "flying", name: "Voador", symbol: "🌪️", color: "#8fc6b7", description: "Agilidade e domínio dos céus." },
+  { id: "flying", name: "Voador", symbol: "🪽", color: "#8fc6b7", description: "Agilidade e domínio dos céus." },
   { id: "steel", name: "Aço", symbol: "⚙️", color: "#9ca9bb", description: "Defesa e precisão." },
   { id: "poison", name: "Veneno", symbol: "☠️", color: "#a58ac8", description: "Toxinas e desgaste." },
 ];
@@ -71,18 +71,18 @@ const ELEMENT_BY_ID = Object.fromEntries(ELEMENTS.map((element) => [element.id, 
 // Values are the damage multiplier for the attacking element against the target element.
 // 0 = immune, 0.5 = resisted, 1 = normal, 2 = super effective.
 const TYPE_CHART: Record<ElementId, Partial<Record<ElementId, number>>> = {
-  fire: { plant: 2, ice: 2, steel: 2, fairy: 2, water: 0.5, fire: 0.5 },
-  water: { fire: 2, earth: 2, plant: 0.5, water: 0.5 },
-  shadow: { psychic: 2, fairy: 0.5, shadow: 0.5 },
+  fire: { plant: 2, ice: 2, steel: 2, water: 0.5 },
+  water: { fire: 2, earth: 2, plant: 0.5 },
+  shadow: { psychic: 2, fairy: 0.5 },
   earth: { electric: 2, fire: 2, poison: 2, steel: 2, flying: 0, plant: 0.5 },
-  psychic: { poison: 2, shadow: 0, steel: 0.5, psychic: 0.5 },
-  electric: { water: 2, flying: 2, earth: 0, electric: 0.5, plant: 0.5 },
-  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, flying: 0.5, steel: 0.5, plant: 0.5 },
-  ice: { plant: 2, earth: 2, flying: 2, fire: 0.5, water: 0.5, steel: 0.5, ice: 0.5 },
+  psychic: { poison: 2, shadow: 0, steel: 0.5 },
+  electric: { water: 2, flying: 2, earth: 0, plant: 0.5 },
+  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, flying: 0.5, steel: 0.5 },
+  ice: { plant: 2, earth: 2, flying: 2, fire: 0.5, water: 0.5, steel: 0.5 },
   fairy: { shadow: 2, poison: 0.5, steel: 0.5 },
   flying: { plant: 2, electric: 0.5, ice: 0.5, steel: 0.5 },
-  steel: { ice: 2, fairy: 2, fire: 0.5, water: 0.5, electric: 0.5, steel: 0.5 },
-  poison: { plant: 2, fairy: 2, steel: 0, earth: 0.5, poison: 0.5 },
+  steel: { ice: 2, fairy: 2, fire: 0.5, water: 0.5, electric: 0.5 },
+  poison: { plant: 2, fairy: 2, steel: 0, earth: 0.5 },
 };
 
 function randomInt(min: number, max: number): number {
