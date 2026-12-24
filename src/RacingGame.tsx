@@ -103,7 +103,7 @@ function createRace(participants: RaceParticipant[], durationMinutes: number): R
     skill: person.id === winner.id ? randomBetween(0.82, 0.94) : randomBetween(0.91, 1.15),
     phase: randomBetween(0, Math.PI * 2),
     finalPosition: finalPositions.get(person.id) ?? participants.length,
-    progress: randomBetween(0, 0.018),
+    progress: randomBetween(-0.018, 0.012) - Math.floor(index / 5) * 0.012,
     penalty: 0,
     event: null,
     eventStart: 0,
@@ -682,7 +682,7 @@ export default function RacingGame({ participants, chatConnected }: Props) {
             Math.sin(progress * 23 + racer.phase * 0.7) * 0.014;
           const finishOrderBias = ((current.racers.length - racer.finalPosition) / Math.max(1, current.racers.length - 1)) * 0.15;
           const sprint = racer.id === current.winnerId
-            ? 0.48 * smoothStep((progress - 0.70) / 0.30)
+            ? 0.65 * smoothStep((progress - 0.70) / 0.30)
             : finishOrderBias * smoothStep((progress - 0.78) / 0.22);
           return {
             ...racer,
@@ -765,7 +765,7 @@ export default function RacingGame({ participants, chatConnected }: Props) {
         <div>
           <span className="eyebrow">JOGO 02 · CORRIDA ARCADE</span>
           <h2>PIW Grand Prix</h2>
-          <p>Uma corrida imprevisível, com ultrapassagens, obstáculos e acidentes dignos de replay. O vencedor é sorteado antes da largada; a pista conta a história.</p>
+          <p>Uma corrida imprevisível, com ultrapassagens, obstáculos e acidentes dignos de replay. A liderança pode mudar até a bandeirada final.</p>
         </div>
         <div className="racing-participant-count"><Users size={16} /><strong>{activeCount}</strong><span>corredores</span></div>
       </div>
@@ -828,7 +828,7 @@ export default function RacingGame({ participants, chatConnected }: Props) {
             <span className="racing-live-dot" />
             <span>Na liderança agora:</span>
             <strong>{leader.name}</strong>
-            {race.winnerId === leader.id && <em>favorito do sorteio</em>}
+
           </div>
         )}
         {race?.eventText && race.eventUntil >= race.elapsedMs && race.status !== "finished" && (
