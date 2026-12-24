@@ -798,3 +798,105 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
   .elemental-scene-footer { justify-content: flex-start; gap: 10px; font-size: 7px; }
   .elemental-arena-canvas { aspect-ratio: 12 / 8; }
 }
+
+
+/* Eliminations, champion spotlight and adaptive survivor camera */
+.elemental-champion {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+.elemental-champion > div:nth-child(2) { max-width: 680px; }
+.elemental-champion h2 { font-size: clamp(22px,3vw,30px); }
+.elemental-champion-trophy { margin-left: 0; }
+.elemental-eliminated {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #2b3a4e;
+}
+.elemental-eliminated-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.elemental-eliminated-header h3 {
+  margin: 4px 0 0;
+  color: #e2eaf2;
+  font-size: 12px;
+}
+.elemental-eliminated-count {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid #633b44;
+  border-radius: 7px;
+  color: #f0a7ac;
+  background: #291b22;
+  font-size: 10px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.elemental-eliminated-list {
+  display: grid;
+  gap: 5px;
+  max-height: 270px;
+  overflow: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #40536b transparent;
+}
+.elemental-eliminated-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid #392d38;
+  border-radius: 7px;
+  background: linear-gradient(110deg,rgba(112,54,66,.16),rgba(17,26,38,.8));
+}
+.elemental-eliminated-symbol {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  background: #252333;
+  font-size: 13px;
+  filter: grayscale(.25);
+}
+.elemental-eliminated-name {
+  overflow: hidden;
+  color: #cbd4df;
+  font-size: 9px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.elemental-eliminated-item small {
+  color: #8d7e88;
+  font-size: 8px;
+  white-space: nowrap;
+}
+.elemental-eliminated-empty {
+  margin: 0;
+  padding: 12px 8px;
+  border: 1px dashed #344357;
+  border-radius: 7px;
+  color: #788ba0;
+  font-size: 9px;
+  text-align: center;
+}
+.elemental-arena-canvas { overflow: hidden; }
+@media (max-width: 700px) {
+  .elemental-champion { gap: 9px; padding: 15px 12px; }
+  .elemental-eliminated-list { max-height: 220px; }
+}
