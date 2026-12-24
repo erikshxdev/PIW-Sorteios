@@ -372,6 +372,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                   const classes = [
                     "elemental-fighter",
                     !fighter.alive ? "is-defeated" : "",
+                    battle.status === "assigning" ? "is-assigning" : "",
                     attacking ? "is-attacking" : "",
                     targeted ? (battle.action?.effectiveness === 0 ? "is-immune" : "is-hit") : "",
                     isWinner ? "is-winner" : "",
@@ -379,7 +380,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                   return (
                     <article
                       className={classes}
-                      key={fighter.id}
+                      key={fighter.id + "-" + (attacking || targeted ? battle.turn : 0)}
                       style={{ borderColor: isWinner ? "#e8c878" : element.color + "88", ["--fighter-color"]: element.color } as CSSProperties}
                     >
                       <div className="elemental-fighter-top">
