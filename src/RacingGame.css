@@ -1,0 +1,70 @@
+.racing-game { display: grid; gap: 14px; }
+.racing-intro { display:flex; justify-content:space-between; align-items:flex-end; gap:18px; margin: 4px 0 2px; }
+.racing-intro h2 { margin:7px 0 5px; color:#f0f5f8; font-size:25px; letter-spacing:-.04em; }
+.racing-intro p { max-width:760px; margin:0; color:#98a8b8; font-size:11px; line-height:1.7; }
+.racing-participant-count { display:flex; align-items:center; gap:7px; padding:10px 13px; border:1px solid #385c52; border-radius:9px; background:#142820; color:#a7e3c8; font-size:10px; white-space:nowrap; }
+.racing-participant-count strong { color:#f1f5f3; font-size:17px; }
+.racing-controls { display:flex; justify-content:space-between; align-items:center; gap:18px; padding:13px 16px; }
+.racing-control-copy { display:grid; grid-template-columns:auto 135px; align-items:center; gap:5px 12px; }
+.racing-control-copy label { color:#e1e9ef; font-size:11px; font-weight:800; }
+.racing-control-copy select { grid-column:2; grid-row:1; width:100%; min-height:35px; padding:7px 9px; border:1px solid #35465a; border-radius:7px; color:#edf3f7; background:#121d29; font-size:11px; }
+.racing-control-copy small { grid-column:1 / -1; color:#8495a8; font-size:9px; }
+.racing-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.racing-start-button,.racing-secondary-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:37px; padding:8px 13px; border:1px solid #42856f; border-radius:8px; color:#082219; background:linear-gradient(135deg,#91e5c4,#50bd94); font-size:10px; font-weight:900; cursor:pointer; }
+.racing-start-button:disabled { opacity:.42; cursor:not-allowed; }
+.racing-secondary-button { border-color:#3a4c5f; color:#d6e1e9; background:#1a2837; }
+.racing-secondary-button:hover { border-color:#7dbca6; color:#a9edcf; }
+.racing-empty { display:grid; justify-items:center; gap:8px; padding:24px; color:#94a4b5; text-align:center; }
+.racing-empty svg { color:#7fd6b5; }
+.racing-empty strong { color:#e7edf1; font-size:13px; }
+.racing-empty span { max-width:440px; font-size:10px; line-height:1.6; }
+.racing-arena-panel { padding:14px; overflow:hidden; }
+.racing-arena-header { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:10px; }
+.racing-arena-header h3 { margin:5px 0 0; color:#eaf1f4; font-size:15px; }
+.racing-live-stats { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:7px; }
+.racing-live-stats span { padding:6px 8px; border:1px solid #2b3b4c; border-radius:6px; color:#8fa0b2; background:#121c28; font-size:8px; }
+.racing-live-stats strong { color:#f1f5f5; font-size:10px; font-variant-numeric:tabular-nums; }
+.racing-leader-strip { display:flex; align-items:center; gap:8px; min-height:31px; margin:0 0 8px; padding:6px 10px; border:1px solid #354b41; border-radius:7px; color:#91a69c; background:#14251e; font-size:9px; }
+.racing-leader-strip strong { color:#eaf3ef; }
+.racing-leader-strip em { margin-left:auto; color:#e7c981; font-size:8px; font-style:normal; font-weight:800; text-transform:uppercase; }
+.racing-live-dot { width:7px; height:7px; border-radius:50%; background:#68e0a9; box-shadow:0 0 0 4px rgba(104,224,169,.12); }
+.racing-event-banner { margin:0 0 8px; padding:9px 12px; border:1px solid #74553d; border-radius:7px; color:#f1d6ad; background:linear-gradient(90deg,#3a281d,#231e1a); font-size:10px; font-weight:800; animation:racing-event-in .25s ease both; }
+@keyframes racing-event-in { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:translateY(0); } }
+.racing-countdown-label { margin:0 0 7px; color:#f2d58f; font-size:10px; font-weight:900; letter-spacing:.15em; text-align:center; }
+.racing-canvas-wrap { width:100%; overflow:hidden; border:1px solid #435b4d; border-radius:10px; background:#28583d; box-shadow:inset 0 0 0 3px rgba(4,18,15,.25); }
+.racing-canvas { display:block; width:100%; height:auto; aspect-ratio:1200 / 680; }
+.racing-track-legend { display:flex; align-items:center; flex-wrap:wrap; gap:13px; padding:9px 2px 1px; color:#91a2b2; font-size:8px; }
+.racing-track-legend span { display:inline-flex; align-items:center; gap:5px; }
+.legend-cone { width:0; height:0; border-left:6px solid transparent; border-right:6px solid transparent; border-bottom:12px solid #ed843f; }
+.legend-oil { width:16px; height:8px; border-radius:50%; background:#111a22; border:1px solid #5b7d89; }
+.legend-tires { width:15px; height:8px; border-radius:7px; background:#11191e; border:2px solid #66727a; }
+.racing-event-log { display:grid; gap:5px; margin-top:8px; padding:10px 12px; border:1px solid #2b3a4c; border-radius:8px; background:#111b27; }
+.racing-event-log strong { margin-bottom:2px; color:#a7b7c6; font-size:9px; text-transform:uppercase; letter-spacing:.1em; }
+.racing-event-log span { color:#d0d9df; font-size:9px; line-height:1.45; }
+.racing-paused-note { padding:9px 12px; border:1px solid #655638; border-radius:8px; color:#e8c98c; background:#282217; font-size:10px; text-align:center; }
+.racing-winner-panel { display:grid; justify-items:center; gap:8px; padding:24px 18px; border:1px solid #806a3e; border-radius:13px; background:radial-gradient(ellipse at top,#473a25,#1b2024 72%); text-align:center; }
+.racing-winner-cup { display:grid; place-items:center; width:56px; height:56px; border:1px solid #a78a4d; border-radius:50%; color:#f0d18a; background:#5a4727; box-shadow:0 0 36px rgba(224,184,103,.18); }
+.racing-winner-panel h2 { margin:0; color:#fff1cb; font-size:clamp(22px,4vw,32px); }
+.racing-winner-panel p { margin:0 0 5px; color:#bdc5c8; font-size:10px; }
+.racing-winner-panel button { min-height:37px; padding:8px 15px; border:1px solid #ac9058; border-radius:8px; color:#2b2112; background:linear-gradient(135deg,#f2d99b,#d8b76e); font-size:10px; font-weight:900; cursor:pointer; }
+.racing-ranking { padding:16px; }
+.racing-ranking-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; color:#e9ce8c; }
+.racing-ranking-heading h3 { margin:5px 0 0; color:#edf2f5; font-size:16px; }
+.racing-ranking-list { display:grid; gap:5px; max-height:520px; overflow:auto; margin-bottom:13px; }
+.racing-ranking-row { display:grid; grid-template-columns:36px 10px minmax(0,1fr) auto; align-items:center; gap:10px; min-height:36px; padding:7px 10px; border:1px solid #283748; border-radius:7px; background:#121d29; }
+.racing-ranking-row.champion { border-color:#806d44; background:linear-gradient(90deg,#31291d,#171f26); }
+.racing-rank-position { color:#a8b7c5; font-size:11px; text-align:center; font-variant-numeric:tabular-nums; }
+.racing-ranking-row.champion .racing-rank-position { color:#f1d28c; }
+.racing-rank-car { width:10px; height:10px; border-radius:3px; box-shadow:0 0 0 2px rgba(255,255,255,.1); }
+.racing-rank-name { overflow:hidden; color:#dfe7ed; font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.racing-champion-tag { color:#e7cd8f; font-size:8px; font-weight:900; letter-spacing:.08em; }
+@media (max-width:720px) {
+  .racing-intro { align-items:flex-start; flex-direction:column; }
+  .racing-controls { align-items:stretch; flex-direction:column; }
+  .racing-control-copy { grid-template-columns:minmax(0,1fr) 130px; }
+  .racing-actions { justify-content:flex-start; }
+  .racing-arena-header { align-items:flex-start; flex-direction:column; }
+  .racing-live-stats { justify-content:flex-start; }
+  .racing-arena-panel { padding:9px; }
+  .racing-ranking-row { grid-template-columns:28px 10px minmax(0,1fr) auto; gap:7px; }
+}
