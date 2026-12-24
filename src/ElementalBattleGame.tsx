@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react";
+import { List, Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react";
 
 type ElementId =
   | "normal" | "fire" | "water" | "electric" | "plant" | "ice"
@@ -559,158 +559,375 @@ function fighterShortName(name: string): string {
 }
 
 function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive: number, total: number): void {
-  const background = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-  background.addColorStop(0, "#101a2b");
-  background.addColorStop(0.43, "#26364a");
-  background.addColorStop(1, "#101d25");
-  ctx.fillStyle = background;
+  // Vector-only stadium artwork: no stretched background bitmap or blur filter.
+  const sky = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+  sky.addColorStop(0, "#0b1423");
+  sky.addColorStop(.34, "#1b2a3b");
+  sky.addColorStop(.68, "#263b3d");
+  sky.addColorStop(1, "#101a24");
+  ctx.fillStyle = sky;
   ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
-  const skyGlow = ctx.createRadialGradient(600, 250, 20, 600, 300, 620);
-  skyGlow.addColorStop(0, "rgba(105,146,178,.27)");
-  skyGlow.addColorStop(1, "rgba(15,24,38,0)");
-  ctx.fillStyle = skyGlow;
-  ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+  const domeGlow = ctx.createRadialGradient(600, 185, 25, 600, 205, 650);
+  domeGlow.addColorStop(0, "rgba(104,157,169,.2)");
+  domeGlow.addColorStop(.65, "rgba(57,91,105,.08)");
+  domeGlow.addColorStop(1, "rgba(9,17,29,0)");
+  ctx.fillStyle = domeGlow;
+  ctx.fillRect(0, 0, ARENA_WIDTH, 430);
 
-  // Stadium stands: layered curved terraces and tiny crowd lights.
-  for (let row = 0; row < 7; row++) {
+  // Layered stone dome above the spectator stands.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(ARENA_WIDTH, 0);
+  ctx.lineTo(ARENA_WIDTH, 166);
+  ctx.quadraticCurveTo(600, 58, 0, 166);
+  ctx.closePath();
+  const roof = ctx.createLinearGradient(0, 0, 0, 170);
+  roof.addColorStop(0, "#182638");
+  roof.addColorStop(.72, "#293b4b");
+  roof.addColorStop(1, "#172536");
+  ctx.fillStyle = roof;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(177,199,205,.28)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  for (let rib = 0; rib < 7; rib++) {
+    const x = 70 + rib * 176;
     ctx.beginPath();
-    ctx.ellipse(600, 184 + row * 11, 558 - row * 8, 243 - row * 8, 0, Math.PI, Math.PI * 2);
-    ctx.strokeStyle = row % 2 === 0 ? "rgba(125,157,190,.22)" : "rgba(42,61,81,.8)";
-    ctx.lineWidth = 12;
+    ctx.moveTo(x, 4);
+    ctx.quadraticCurveTo(600 + (x - 600) * .38, 78, x + (x - 600) * .12, 155);
+    ctx.strokeStyle = rib % 2 ? "rgba(119,151,167,.19)" : "rgba(204,190,151,.2)";
+    ctx.lineWidth = 5;
     ctx.stroke();
   }
-  for (let i = 0; i < 920; i++) {
-    const x = (i * 83 + (i % 7) * 13) % 1180 + 10;
-    const y = 25 + ((i * 47 + (i % 11) * 19) % 162);
-    const shade = i % 5 === 0 ? "rgba(233,197,125,.58)" : i % 3 === 0 ? "rgba(102,192,181,.48)" : "rgba(174,194,217,.31)";
-    ctx.fillStyle = shade;
-    ctx.fillRect(x, y, i % 4 === 0 ? 2.5 : 1.5, i % 4 === 0 ? 2.5 : 1.5);
+  ctx.restore();
+
+  // Curved seating tiers, stone dividers and individual crowd lights.
+  for (let row = 0; row < 9; row++) {
+    const y = 176 + row * 12;
+    ctx.beginPath();
+    ctx.ellipse(600, y + 54, 590 - row * 10, 278 - row * 10, 0, Math.PI, Math.PI * 2);
+    ctx.strokeStyle = row % 3 === 0 ? "rgba(191,174,137,.44)" : "rgba(114,145,160,.34)";
+    ctx.lineWidth = row % 3 === 0 ? 5 : 2;
+    ctx.stroke();
+  }
+  for (let row = 0; row < 8; row++) {
+    for (let column = 0; column < 74; column++) {
+      const x = 18 + column * 16 + (row % 2) * 7;
+      const y = 27 + row * 17 + Math.abs(x - 600) * .055;
+      const choice = (column * 13 + row * 7) % 11;
+      ctx.fillStyle = choice === 0
+        ? "rgba(232,197,126,.82)"
+        : choice < 3
+          ? "rgba(101,196,181,.7)"
+          : choice < 6
+            ? "rgba(173,197,218,.66)"
+            : "rgba(107,128,151,.62)";
+      ctx.fillRect(x, y, choice % 3 === 0 ? 3 : 2, choice % 3 === 0 ? 3 : 2);
+    }
   }
 
-  // Floodlights.
-  for (const x of [88, 1112]) {
-    const glow = ctx.createRadialGradient(x, 120, 5, x, 120, 125);
-    glow.addColorStop(0, "rgba(219,235,255,.24)");
-    glow.addColorStop(1, "rgba(219,235,255,0)");
+  // Heavy pillars and vertical stone ribs frame the stands.
+  [82, 344, 856, 1118].forEach((x, index) => {
+    const pillar = ctx.createLinearGradient(x - 13, 86, x + 15, 86);
+    pillar.addColorStop(0, "#243344");
+    pillar.addColorStop(.5, "#687783");
+    pillar.addColorStop(1, "#1c2b3b");
+    ctx.fillStyle = pillar;
+    ctx.fillRect(x - 12, 86, 24, 158);
+    ctx.fillStyle = "#8b9693";
+    ctx.fillRect(x - 18, 91, 36, 7);
+    ctx.fillRect(x - 16, 235, 32, 8);
+    ctx.strokeStyle = "rgba(224,212,177,.38)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 8, 104, 16, 119);
+    ctx.fillStyle = index % 2 ? "rgba(81,132,139,.3)" : "rgba(186,151,91,.24)";
+    ctx.fillRect(x - 5, 112, 10, 102);
+  });
+
+  // Elemental house banners.
+  const banners = [
+    { x: 250, color: "#e98b52" },
+    { x: 475, color: "#73b9d0" },
+    { x: 725, color: "#a68add" },
+    { x: 950, color: "#83c78a" },
+  ];
+  banners.forEach((banner, index) => {
+    ctx.save();
+    ctx.fillStyle = "rgba(12,20,31,.78)";
+    ctx.strokeStyle = "rgba(198,183,148,.6)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(banner.x - 23, 151);
+    ctx.lineTo(banner.x + 23, 151);
+    ctx.lineTo(banner.x + 18, 207);
+    ctx.lineTo(banner.x, 222);
+    ctx.lineTo(banner.x - 18, 207);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = banner.color;
+    ctx.globalAlpha = .86;
+    drawElementalStar(ctx, banner.x, 181, 12, 5, index * .16);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = banner.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(banner.x, 157);
+    ctx.lineTo(banner.x, 166);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Wall braziers and floodlights use restrained, local highlights.
+  [112, 1088].forEach((x, index) => {
+    const glow = ctx.createRadialGradient(x, 150, 2, x, 150, 86);
+    glow.addColorStop(0, "rgba(229,237,222,.2)");
+    glow.addColorStop(1, "rgba(229,237,222,0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - 130, 0, 260, 260);
-    ctx.fillStyle = "#d6e3f2";
-    ctx.shadowColor = "#cce4ff";
-    ctx.shadowBlur = 18;
+    ctx.fillRect(x - 88, 62, 176, 176);
+    ctx.fillStyle = "#dce8df";
+    ctx.shadowColor = "#d7e8da";
+    ctx.shadowBlur = 8;
     for (let light = -2; light <= 2; light++) {
       ctx.beginPath();
-      ctx.arc(x + light * 8, 112 + Math.abs(light) * 3, 2.5, 0, Math.PI * 2);
+      ctx.arc(x + light * 7, 143 + Math.abs(light) * 2, 2.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.shadowBlur = 0;
-  }
+    ctx.fillStyle = index ? "#bd9860" : "#6c9e9c";
+    ctx.fillRect(x - 8, 157, 16, 21);
+    ctx.fillStyle = "#293746";
+    ctx.fillRect(x - 13, 176, 26, 5);
+  });
 
-  // Stadium rim and arena floor.
+  // Raised stone platform and layered metal rim.
   ctx.beginPath();
-  ctx.ellipse(600, 432, 548, 250, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#121a25";
+  ctx.ellipse(600, 444, 557, 252, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,.44)";
   ctx.fill();
-  ctx.strokeStyle = "#7d8ea2";
+  ctx.beginPath();
+  ctx.ellipse(600, 432, 550, 250, 0, 0, Math.PI * 2);
+  const outerStone = ctx.createLinearGradient(0, 194, 0, 682);
+  outerStone.addColorStop(0, "#68777a");
+  outerStone.addColorStop(.18, "#2b3b43");
+  outerStone.addColorStop(.62, "#1b2933");
+  outerStone.addColorStop(1, "#647071");
+  ctx.fillStyle = outerStone;
+  ctx.fill();
+  ctx.strokeStyle = "#c1b18a";
   ctx.lineWidth = 5;
   ctx.stroke();
+
   ctx.beginPath();
-  ctx.ellipse(600, 425, 516, 226, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#314a42";
+  ctx.ellipse(600, 425, 528, 230, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#283b3d";
   ctx.fill();
-  ctx.strokeStyle = "#87a99a";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#9aab96";
+  ctx.lineWidth = 4;
   ctx.stroke();
 
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 510, 214, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#405c4c";
+  ctx.fill();
+
+  // Combat floor: radial stone-and-grass surface with crisp geometry.
   ctx.save();
   ctx.beginPath();
-  ctx.ellipse(600, 420, 499, 211, 0, 0, Math.PI * 2);
+  ctx.ellipse(600, 420, 498, 202, 0, 0, Math.PI * 2);
   ctx.clip();
 
-  const turf = ctx.createLinearGradient(0, 204, 0, 640);
-  turf.addColorStop(0, "#49795c");
-  turf.addColorStop(0.5, "#32664c");
-  turf.addColorStop(1, "#244a3b");
-  ctx.fillStyle = turf;
-  ctx.fillRect(90, 200, 1020, 445);
+  const floor = ctx.createRadialGradient(600, 365, 30, 600, 420, 570);
+  floor.addColorStop(0, "#5d8064");
+  floor.addColorStop(.46, "#42694f");
+  floor.addColorStop(1, "#233e39");
+  ctx.fillStyle = floor;
+  ctx.fillRect(90, 210, 1020, 425);
 
-  // Subtle turf lanes.
-  for (let stripe = 0; stripe < 12; stripe++) {
-    ctx.fillStyle = stripe % 2 === 0 ? "rgba(184,222,166,.035)" : "rgba(7,35,27,.045)";
-    ctx.fillRect(120 + stripe * 83, 205, 42, 430);
-  }
-  for (let i = 0; i < 520; i++) {
-    const x = (i * 137) % 1000 + 100;
-    const y = (i * 67) % 430 + 205;
-    ctx.fillStyle = i % 2 ? "rgba(214,238,185,.045)" : "rgba(8,37,26,.05)";
-    ctx.fillRect(x, y, 2, 2);
+  for (let sector = 0; sector < 24; sector++) {
+    const start = sector * Math.PI / 12;
+    ctx.beginPath();
+    ctx.moveTo(600, 420);
+    ctx.arc(600, 420, 500, start, start + Math.PI / 12);
+    ctx.closePath();
+    ctx.fillStyle = sector % 2 === 0 ? "rgba(218,225,184,.035)" : "rgba(6,26,27,.055)";
+    ctx.fill();
   }
 
-  // Battle field markings.
-  ctx.strokeStyle = "rgba(226,242,222,.43)";
+  // Low-contrast tile grid.
+  ctx.strokeStyle = "rgba(205,221,190,.12)";
+  ctx.lineWidth = 1;
+  for (let y = 250; y <= 610; y += 36) {
+    ctx.beginPath();
+    ctx.moveTo(100, y);
+    ctx.lineTo(1100, y + ((y / 36) % 2 ? 5 : -5));
+    ctx.stroke();
+  }
+  for (let x = 150; x <= 1050; x += 54) {
+    ctx.beginPath();
+    ctx.moveTo(x, 215);
+    ctx.lineTo(x + (x % 2 ? 12 : -12), 625);
+    ctx.stroke();
+  }
+
+  // Concentric inscriptions, central emblem and symmetrical battle lanes.
+  [470, 405, 300, 176].forEach((radius, index) => {
+    ctx.beginPath();
+    ctx.ellipse(600, 420, radius, radius * .405, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = index === 0 ? "rgba(213,190,133,.52)" : "rgba(226,239,211,.28)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+  ctx.beginPath();
+  ctx.moveTo(130, 420);
+  ctx.lineTo(1070, 420);
+  ctx.strokeStyle = "rgba(226,239,211,.34)";
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(600, 420, 410, 160, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(600, 420, 170, 75, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(120, 420);
-  ctx.lineTo(1080, 420);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(600, 420, 38, 18, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  for (const x of [238, 962]) {
+
+  for (let spoke = 0; spoke < 24; spoke++) {
+    const angle = spoke * Math.PI / 12;
     ctx.beginPath();
-    ctx.ellipse(x, 420, 68, 42, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x - 72, 370);
-    ctx.lineTo(x + 72, 370);
+    ctx.moveTo(600 + Math.cos(angle) * 176, 420 + Math.sin(angle) * 71);
+    ctx.lineTo(600 + Math.cos(angle) * 470, 420 + Math.sin(angle) * 190);
+    ctx.strokeStyle = spoke % 3 === 0 ? "rgba(221,194,139,.23)" : "rgba(218,236,210,.1)";
+    ctx.lineWidth = spoke % 3 === 0 ? 1.6 : 1;
     ctx.stroke();
   }
 
-  // Glowing edge lines and corner markings.
-  ctx.strokeStyle = "rgba(189,231,190,.18)";
-  ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.ellipse(600, 420, 485, 198, 0, 0, Math.PI * 2);
+  ctx.ellipse(600, 420, 92, 39, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(236,211,151,.65)";
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 66, 28, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(236,211,151,.4)";
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(600, 420);
+  ctx.fillStyle = "rgba(224,199,145,.22)";
+  drawElementalStar(ctx, 0, 0, 31, 13, Math.PI / 8);
+  ctx.strokeStyle = "rgba(235,213,164,.7)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 43, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
-  // Scoreboard overlay.
-  ctx.save();
-  ctx.fillStyle = "rgba(9,16,27,.8)";
-  ctx.strokeStyle = "rgba(153,178,203,.35)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(24, 18, 340, 62, 13);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#9ce7c9";
-  ctx.font = "800 11px Inter, system-ui, sans-serif";
-  ctx.fillText("ESTÁDIO ELEMENTAL", 42, 42);
-  ctx.fillStyle = "#e9f1f7";
-  ctx.font = "700 18px Inter, system-ui, sans-serif";
-  ctx.fillText("TODOS CONTRA TODOS", 42, 64);
+  const seals = [
+    { x: 245, y: 420, color: "#e7a36c" },
+    { x: 955, y: 420, color: "#86c5d8" },
+    { x: 600, y: 292, color: "#b39be3" },
+    { x: 600, y: 548, color: "#91c98f" },
+  ];
+  seals.forEach((seal, index) => {
+    ctx.beginPath();
+    ctx.ellipse(seal.x, seal.y, 28, 14, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = seal.color;
+    ctx.globalAlpha = .65;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.globalAlpha = .32;
+    ctx.fillStyle = seal.color;
+    drawElementalStar(ctx, seal.x, seal.y, 9, 4, index * .2);
+    ctx.globalAlpha = 1;
+  });
 
-  ctx.fillStyle = "rgba(9,16,27,.8)";
-  ctx.strokeStyle = "rgba(153,178,203,.35)";
-  ctx.beginPath();
-  ctx.roundRect(1010, 18, 166, 62, 13);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#a9b9cb";
+  for (let mark = 0; mark < 72; mark++) {
+    const angle = mark * Math.PI * 2 / 72;
+    const x = 600 + Math.cos(angle) * 486;
+    const y = 420 + Math.sin(angle) * 196;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = mark % 6 === 0 ? "rgba(230,202,147,.78)" : "rgba(214,231,204,.36)";
+    ctx.fillRect(-2, -1, mark % 6 === 0 ? 9 : 5, 2);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Entrance gates are kept outside the main movement lanes.
+  const drawGate = (x: number, y: number, color: string, upper: boolean) => {
+    ctx.save();
+    ctx.translate(x, y);
+    if (upper) ctx.scale(1, -1);
+    ctx.fillStyle = "#1a2833";
+    ctx.strokeStyle = "rgba(192,181,148,.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-54, 0);
+    ctx.lineTo(-44, -36);
+    ctx.lineTo(-27, -50);
+    ctx.lineTo(27, -50);
+    ctx.lineTo(44, -36);
+    ctx.lineTo(54, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-25, -8);
+    ctx.lineTo(-25, -32);
+    ctx.lineTo(0, -43);
+    ctx.lineTo(25, -32);
+    ctx.lineTo(25, -8);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    drawElementalStar(ctx, 0, -23, 10, 4, Math.PI / 8);
+    ctx.restore();
+  };
+  drawGate(600, 246, "#83c6c0", true);
+  drawGate(600, 620, "#d5b879", false);
+
+  for (let stud = 0; stud < 64; stud++) {
+    const angle = stud * Math.PI * 2 / 64;
+    const x = 600 + Math.cos(angle) * 539;
+    const y = 432 + Math.sin(angle) * 242;
+    ctx.beginPath();
+    ctx.arc(x, y, stud % 4 === 0 ? 3.2 : 1.8, 0, Math.PI * 2);
+    ctx.fillStyle = stud % 4 === 0 ? "#c8b889" : "rgba(190,206,194,.58)";
+    ctx.fill();
+  }
+
+  // Crisp fixed scoreboard plates stay legible while the camera follows fighters.
+  ctx.save();
+  const drawPlate = (x: number, y: number, width: number, height: number) => {
+    ctx.fillStyle = "rgba(8,15,25,.91)";
+    ctx.strokeStyle = "rgba(184,174,145,.58)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(128,188,174,.58)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 13, y + 9);
+    ctx.lineTo(x + width - 13, y + 9);
+    ctx.stroke();
+  };
+  drawPlate(24, 18, 352, 66);
+  ctx.fillStyle = "#94dec4";
+  ctx.font = "800 10px Inter, system-ui, sans-serif";
+  ctx.fillText("PIW  ·  ESTÁDIO ELEMENTAL", 42, 43);
+  ctx.fillStyle = "#edf4f5";
+  ctx.font = "800 18px Inter, system-ui, sans-serif";
+  ctx.fillText("SOBREVIVÊNCIA TOTAL", 42, 67);
+
+  drawPlate(1004, 18, 172, 66);
+  ctx.fillStyle = "#aabacb";
   ctx.font = "700 9px Inter, system-ui, sans-serif";
-  ctx.fillText("RODADA", 1030, 42);
+  ctx.fillText("RODADA", 1024, 43);
   ctx.fillStyle = "#ffffff";
-  ctx.font = "800 21px Inter, system-ui, sans-serif";
-  ctx.fillText(String(turn).padStart(2, "0"), 1030, 66);
-  ctx.fillStyle = "#8fdfbb";
-  ctx.font = "700 9px Inter, system-ui, sans-serif";
-  ctx.fillText(alive + " / " + total + " VIVOS", 1080, 53);
+  ctx.font = "900 21px Inter, system-ui, sans-serif";
+  ctx.fillText(String(turn).padStart(2, "0"), 1024, 68);
+  ctx.fillStyle = "#91dfbd";
+  ctx.font = "800 9px Inter, system-ui, sans-serif";
+  ctx.fillText(alive + " / " + total + " VIVOS", 1082, 56);
   ctx.restore();
 }
 
@@ -1664,6 +1881,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const [simulationMode, setSimulationMode] = useState(true);
   const [selectedDuration, setSelectedDuration] = useState(1);
   const [showRanking, setShowRanking] = useState(false);
+  const [showBattleLog, setShowBattleLog] = useState(false);
   const [winnerRevealReady, setWinnerRevealReady] = useState(false);
 
   const simulatedParticipants = useMemo(
@@ -1721,6 +1939,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const startBattle = () => {
     if (activeParticipants.length < 2) return;
     setShowRanking(false);
+    setShowBattleLog(false);
     setWinnerRevealReady(false);
     const fighters: Fighter[] = activeParticipants.map((participant) => ({
       id: participant.id,
@@ -1764,6 +1983,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const resetBattle = () => {
     setBattle(null);
     setShowRanking(false);
+    setShowBattleLog(false);
     setWinnerRevealReady(false);
   };
 
@@ -1887,13 +2107,28 @@ export default function ElementalBattleGame({ participants }: Props) {
                   <span className="eyebrow">ARENA DE COMBATE</span>
                   <h2>{battle.status === "finished" ? "Batalha finalizada" : battle.status === "paused" ? "Batalha pausada" : "Todos contra todos"}</h2>
                 </div>
-                <div className="elemental-live-stats">
-                  <span><strong>{aliveCount}</strong> vivos</span>
-                  <span><strong>{battle.fighters.length - aliveCount}</strong> derrotados</span>
-                  <span><strong>{battle.attacks.toLocaleString("pt-BR")}</strong> ataques</span>
-                  <span><strong>{battle.turn}</strong> rodadas</span>
-                  <span><strong>{formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}</strong> tempo</span>
-                  <span><strong>{battle.durationMinutes} min</strong> alvo</span>
+                <div className="elemental-arena-tools">
+                  <div className="elemental-live-stats">
+                    <span><strong>{aliveCount}</strong> vivos</span>
+                    <span><strong>{battle.fighters.length - aliveCount}</strong> derrotados</span>
+                    <span><strong>{battle.attacks.toLocaleString("pt-BR")}</strong> ataques</span>
+                    <span><strong>{battle.turn}</strong> rodadas</span>
+                    <span><strong>{formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}</strong> tempo</span>
+                    <span><strong>{battle.durationMinutes} min</strong> alvo</span>
+                  </div>
+                  {battle.status !== "finished" && (
+                    <button
+                      className={"elemental-log-toggle" + (showBattleLog ? " is-open" : "")}
+                      type="button"
+                      onClick={() => setShowBattleLog((visible) => !visible)}
+                      aria-expanded={showBattleLog}
+                      aria-controls="elemental-live-log"
+                    >
+                      <List size={14} />
+                      {showBattleLog ? "Ocultar log" : "Mostrar log"}
+                      <span>{battle.log.length}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1914,9 +2149,14 @@ export default function ElementalBattleGame({ participants }: Props) {
               />
             </section>
 
-            {battle.status !== "finished" && <aside className="panel elemental-log-panel">
+
+          </div>
+          )}
+
+          {battle.status !== "finished" && showBattleLog && (
+            <aside id="elemental-live-log" className="panel elemental-log-panel">
               <div className="panel-title">
-                <div><span className="eyebrow">AO VIVO</span><h2>Registro da batalha</h2></div>
+                <div><span className="eyebrow">REGISTRO AO VIVO</span><h2>Log da batalha</h2></div>
                 <span className="elemental-log-count">{battle.log.length}</span>
               </div>
               <div className="elemental-log-list">
@@ -1928,8 +2168,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                 )) : <p className="empty-inline">Aguardando o primeiro ataque.</p>}
               </div>
               {battle.status === "paused" && <div className="elemental-paused-note">Batalha pausada pelo organizador.</div>}
-            </aside>}
-          </div>
+            </aside>
           )}
 
           {battle.status === "finished" && showRanking && (
