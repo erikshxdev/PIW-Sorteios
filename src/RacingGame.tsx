@@ -201,7 +201,7 @@ function trackPoint(progress: number, laneOffset = 0) {
 
 function traceTrack(ctx: CanvasRenderingContext2D, laneOffset = 0) {
   ctx.beginPath();
-  TRACK_SAMPLES.forEach((sample, index) => {
+  TRACK_SAMPLES.forEach((_, index) => {
     const point = trackPoint(index / (TRACK_SAMPLES.length - 1), laneOffset);
     if (index === 0) ctx.moveTo(point.x, point.y);
     else ctx.lineTo(point.x, point.y);
