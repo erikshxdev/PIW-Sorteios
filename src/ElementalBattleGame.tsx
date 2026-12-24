@@ -60,10 +60,10 @@ interface BattleState {
 
 interface Props {
   participants: BattleParticipant[];
+  chatConnected: boolean;
 }
 
 const TURN_INTERVAL_MS = 650;
-const SIMULATION_COUNT = 50;
 
 const ELEMENTS: ElementInfo[] = [
   { id: "normal", name: "Normal", symbol: "⭐", color: "#a8a77a", description: "Equilíbrio e versatilidade." },
@@ -1875,23 +1875,15 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
   );
 }
 
-export default function ElementalBattleGame({ participants }: Props) {
+export default function ElementalBattleGame({ participants, chatConnected }: Props) {
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [showRules, setShowRules] = useState(false);
-  const [simulationMode, setSimulationMode] = useState(true);
   const [selectedDuration, setSelectedDuration] = useState(1);
   const [showRanking, setShowRanking] = useState(false);
   const [showBattleLog, setShowBattleLog] = useState(false);
   const [winnerRevealReady, setWinnerRevealReady] = useState(false);
 
-  const simulatedParticipants = useMemo(
-    () => Array.from({ length: SIMULATION_COUNT }, (_, index) => ({
-      id: "simulation-player-" + String(index + 1).padStart(2, "0"),
-      name: "Jogador " + String(index + 1).padStart(2, "0"),
-    })),
-    [],
-  );
-  const activeParticipants = simulationMode ? simulatedParticipants : participants;
+  const activeParticipants = participants;
   const activeCount = activeParticipants.length;
   const aliveCount = useMemo(
     () => battle?.fighters.filter((fighter) => fighter.alive).length ?? 0,
@@ -1937,7 +1929,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   }, [battle?.status, battle?.turn]);
 
   const startBattle = () => {
-    if (activeParticipants.length < 2) return;
+    if (!chatConnected || activeParticipants.length < 2) return;
     setShowRanking(false);
     setShowBattleLog(false);
     setWinnerRevealReady(false);
@@ -2008,7 +2000,7 @@ export default function ElementalBattleGame({ participants }: Props) {
         <div className="elemental-participant-total">
           <Users size={16} />
           <strong>{activeCount}</strong>
-          <span>{simulationMode ? "jogadores simulados" : "participantes ativos"}</span>
+          <span>inscritos no chat</span>
         </div>
       </section>
 
@@ -2024,20 +2016,10 @@ export default function ElementalBattleGame({ participants }: Props) {
                   : battle.status === "assigning"
                     ? "Distribuindo elementos aleatórios..."
                     : "Os alvos são persistentes e o agro acompanha quem mais causa dano."
-              : simulationMode
-                ? "Modo de teste isolado: 50 jogadores fictícios. Não altera a lista real."
-                : "Será usada a lista atual de participantes ativos da aba Sorteio."}
+              : chatConnected
+                ? "A batalha usará exclusivamente os participantes que entraram pelo chat da Twitch."
+                : "Conecte o chat da Twitch na aba Sorteio para iniciar com participantes reais."}
           </small>
-          {!battle && (
-            <div className="elemental-source-switch" role="group" aria-label="Origem dos participantes">
-              <button className={simulationMode ? "selected" : ""} type="button" onClick={() => setSimulationMode(true)}>
-                Simular 50 jogadores
-              </button>
-              <button className={!simulationMode ? "selected" : ""} type="button" onClick={() => setSimulationMode(false)}>
-                Participantes reais
-              </button>
-            </div>
-          )}
           {!battle && (
             <label className="elemental-duration-control">
               <span>Duração da luta</span>
@@ -2060,18 +2042,32 @@ export default function ElementalBattleGame({ participants }: Props) {
               <RotateCcw size={15} /> Nova batalha
             </button>
           ) : (
-            <button className="elemental-primary-button" type="button" onClick={startBattle} disabled={activeCount < 2}>
+            <button className="elemental-primary-button" type="button" onClick={startBattle} disabled={!chatConnected || activeCount < 2}>
               <Swords size={16} /> Sortear elementos e começar
             </button>
           )}
         </div>
       </section>
 
-      {activeCount < 2 && !battle && !simulationMode && (
+      {!battle && (!chatConnected || activeCount < 2) && (
         <div className="elemental-empty panel">
           <Users size={27} />
-          <strong>Precisamos de pelo menos 2 participantes</strong>
-          <span>Conecte o chat na aba Sorteio e aguarde as inscrições para iniciar a batalha.</span>
+          {!chatConnected ? (
+            <>
+              <strong>Conecte o chat da Twitch</strong>
+              <span>Vá até a aba Sorteio, informe o canal e conecte sua conta Twitch. A batalha só começa com a conexão ativa.</span>
+            </>
+          ) : activeCount === 0 ? (
+            <>
+              <strong>Aguardando inscrições do chat</strong>
+              <span>Peça ao público para enviar a palavra-chave configurada na aba Sorteio. Os participantes aparecerão aqui automaticamente.</span>
+            </>
+          ) : (
+            <>
+              <strong>Falta mais um participante</strong>
+              <span>Há {activeCount} inscrito no chat. São necessários pelo menos dois participantes para iniciar a batalha.</span>
+            </>
+          )}
         </div>
       )}
 
