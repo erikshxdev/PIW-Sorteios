@@ -61,6 +61,7 @@ interface BattleState {
 interface Props {
   participants: BattleParticipant[];
   chatConnected: boolean;
+  testMode?: boolean;
 }
 
 const TURN_INTERVAL_MS = 650;
@@ -1875,7 +1876,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
   );
 }
 
-export default function ElementalBattleGame({ participants, chatConnected }: Props) {
+export default function ElementalBattleGame({ participants, chatConnected, testMode = false }: Props) {
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [selectedDuration, setSelectedDuration] = useState(1);
@@ -2000,7 +2001,7 @@ export default function ElementalBattleGame({ participants, chatConnected }: Pro
         <div className="elemental-participant-total">
           <Users size={16} />
           <strong>{activeCount}</strong>
-          <span>inscritos no chat</span>
+          <span>{testMode ? "players (inclui testes)" : "inscritos no chat"}</span>
         </div>
       </section>
 
@@ -2016,9 +2017,11 @@ export default function ElementalBattleGame({ participants, chatConnected }: Pro
                   : battle.status === "assigning"
                     ? "Distribuindo elementos aleatórios..."
                     : "Os alvos são persistentes e o agro acompanha quem mais causa dano."
-              : chatConnected
-                ? "A batalha usará exclusivamente os participantes que entraram pelo chat da Twitch."
-                : "Conecte o chat da Twitch na aba Sorteio para iniciar com participantes reais."}
+              : testMode
+                ? "Modo de teste ativo: participantes fictícios e inscritos da Twitch podem entrar na mesma batalha."
+                : chatConnected
+                  ? "A batalha usará exclusivamente os participantes que entraram pelo chat da Twitch."
+                  : "Conecte o chat da Twitch na aba Sorteio para iniciar com participantes reais."}
           </small>
           {!battle && (
             <label className="elemental-duration-control">
