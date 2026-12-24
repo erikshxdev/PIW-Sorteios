@@ -114,7 +114,7 @@ function typePairKey(first: ElementId, second: ElementId): string {
 }
 const UNUSED_DUAL_COMBINATIONS = new Set([
   "normal|rock",
-  "normal|bug",
+  "bug|normal",
   "normal|steel",
   "ice|normal",
   "ice|poison",
