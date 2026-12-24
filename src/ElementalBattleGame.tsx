@@ -71,18 +71,18 @@ const ELEMENT_BY_ID = Object.fromEntries(ELEMENTS.map((element) => [element.id, 
 // Values are the damage multiplier for the attacking element against the target element.
 // 0 = immune, 0.5 = resisted, 1 = normal, 2 = super effective.
 const TYPE_CHART: Record<ElementId, Partial<Record<ElementId, number>>> = {
-  fire: { plant: 2, ice: 2, metal: 2, water: 0.5, fire: 0.5, earth: 0.5 },
-  water: { fire: 2, earth: 2, metal: 2, plant: 0.5, water: 0.5, ice: 0.5, poison: 0.5 },
-  shadow: { psychic: 2, light: 2, shadow: 0.5, metal: 0.5 },
+  fire: { plant: 2, ice: 2, metal: 2, water: 0.5, earth: 0.5 },
+  water: { fire: 2, earth: 2, metal: 2, plant: 0.5, ice: 0.5, poison: 0.5 },
+  shadow: { psychic: 2, light: 2, metal: 0.5 },
   earth: { electric: 2, fire: 2, poison: 2, metal: 2, wind: 0, plant: 0.5 },
-  psychic: { poison: 2, shadow: 0, psychic: 0.5, metal: 0.5 },
-  electric: { water: 2, wind: 2, earth: 0, electric: 0.5, metal: 0.5, plant: 0.5 },
-  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, metal: 0.5, plant: 0.5 },
-  ice: { plant: 2, wind: 2, earth: 2, fire: 0.5, water: 0.5, metal: 0.5, ice: 0.5 },
-  light: { shadow: 2, psychic: 2, metal: 0.5, light: 0.5 },
-  wind: { earth: 2, poison: 2, plant: 0.5, ice: 0.5, electric: 0.5, wind: 0.5 },
-  metal: { ice: 2, light: 2, poison: 0, fire: 0.5, earth: 0.5, metal: 0.5 },
-  poison: { plant: 2, psychic: 2, metal: 0, earth: 0.5, water: 0.5, poison: 0.5 },
+  psychic: { poison: 2, shadow: 0, metal: 0.5 },
+  electric: { water: 2, wind: 2, earth: 0, metal: 0.5, plant: 0.5 },
+  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, metal: 0.5 },
+  ice: { plant: 2, wind: 2, earth: 2, fire: 0.5, water: 0.5, metal: 0.5 },
+  light: { shadow: 2, psychic: 2, metal: 0.5 },
+  wind: { earth: 2, poison: 2, plant: 0.5, ice: 0.5, electric: 0.5 },
+  metal: { ice: 2, light: 2, fire: 0.5, earth: 0.5 },
+  poison: { plant: 2, psychic: 2, metal: 0, earth: 0.5, water: 0.5 },
 };
 
 function randomInt(min: number, max: number): number {
