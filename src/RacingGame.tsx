@@ -697,9 +697,11 @@ export default function RacingGame({ participants, chatConnected }: Props) {
         let eventLog = current.eventLog;
         if (elapsedMs >= nextEventAt && racers.length > 1) {
           const standings = [...racers].sort((a, b) => b.progress - a.progress);
-          const selected = Math.random() < 0.65
-            ? standings[Math.floor(Math.random() * Math.min(5, standings.length))]
-            : racers[Math.floor(Math.random() * racers.length)];
+          const selected = Math.random() < 0.42
+            ? standings[0]
+            : Math.random() < 0.7
+              ? standings[Math.floor(Math.random() * Math.min(5, standings.length))]
+              : racers[Math.floor(Math.random() * racers.length)];
           const types: RaceEvent[] = ["oil", "barrier", "offtrack", "flip", "explosion", "banana"];
           const event = types[Math.floor(Math.random() * types.length)];
           const phrase = EVENT_COPY[event][Math.floor(Math.random() * EVENT_COPY[event].length)];
@@ -712,6 +714,18 @@ export default function RacingGame({ participants, chatConnected }: Props) {
           eventUntil = elapsedMs + 4200;
           eventLog = [message, ...eventLog].slice(0, 4);
           nextEventAt = elapsedMs + randomBetween(5200, 8700);
+        }
+
+        // The preselected winner is deliberately allowed to trail for most of the race.
+        // In the final stretch they make a visible comeback and are guaranteed to reach the line first.
+        if (progress > 0.86) {
+          const otherLeader = Math.max(0, ...racers
+            .filter((racer) => racer.id !== current.winnerId)
+            .map((racer) => racer.progress));
+          const finalCatchup = 0.07 * smoothStep((progress - 0.86) / 0.14);
+          racers = racers.map((racer) => racer.id === current.winnerId
+            ? { ...racer, progress: Math.max(racer.progress, otherLeader + finalCatchup) }
+            : racer);
         }
 
         if (elapsedMs >= current.durationMs) {
