@@ -351,7 +351,12 @@ function resolveTurn(current: BattleState): BattleState {
         const currentThreat = currentTarget ? threatTable[currentTarget.id] ?? 0 : -1;
         if (!currentTarget || topThreat.threat > currentThreat + 0.01) nextTarget = topThreat.fighter;
       }
-      if (!nextTarget) nextTarget = ranked[0]?.fighter ?? survivors.find((fighter) => fighter.id !== defender.id);
+      if (!nextTarget) {
+        const candidates = survivors.filter((fighter) => fighter.id !== defender.id);
+        nextTarget = topThreat && topThreat.threat > 0
+          ? topThreat.fighter
+          : candidates[randomInt(0, candidates.length - 1)];
+      }
       if (!nextTarget) return;
       nextTargetById[defender.id] = nextTarget.id;
       if (previousTargetId && previousTargetId !== nextTarget.id) {
@@ -1798,7 +1803,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                   ? "A batalha está pausada."
                   : battle.status === "assigning"
                     ? "Distribuindo elementos aleatórios..."
-                    : "Os ataques e alvos são definidos aleatoriamente."
+                    : "Os alvos são persistentes e o agro acompanha quem mais causa dano."
               : simulationMode
                 ? "Modo de teste isolado: 50 jogadores fictícios. Não altera a lista real."
                 : "Será usada a lista atual de participantes ativos da aba Sorteio."}
