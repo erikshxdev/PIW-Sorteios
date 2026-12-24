@@ -1568,7 +1568,7 @@ export default function ElementalBattleGame({ participants }: Props) {
         <div className="elemental-intro-copy">
           <span className="eyebrow">JOGO 01 · SOBREVIVÊNCIA</span>
           <h2>Batalha Elemental</h2>
-          <p>Cada participante recebe um elemento aleatório. Os combatentes escolhem alvos ao acaso e lutam até restar apenas um sobrevivente.</p>
+          <p>Cada participante recebe 1 ou 2 tipos sorteados entre os 18 tipos oficiais. Os combatentes escolhem alvos ao acaso e lutam até restar apenas um sobrevivente.</p>
         </div>
         <div className="elemental-participant-total">
           <Users size={16} />
@@ -1644,11 +1644,18 @@ export default function ElementalBattleGame({ participants }: Props) {
         <>
           {battle.status === "finished" && winner && !showRanking && (
             <section className="elemental-champion">
-              <div className="elemental-champion-symbol">{ELEMENT_BY_ID[winner.elementId].symbol}</div>
+              <div className="elemental-champion-symbol">{formatTypingSymbols(winner.elementIds)}</div>
               <div>
                 <span className="eyebrow">ÚLTIMO SOBREVIVENTE</span>
                 <h2>{winner.name} venceu!</h2>
-                <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.attacks.toLocaleString("pt-BR")} ataques simultâneos e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
+                <div className="elemental-champion-types">
+                  {winner.elementIds.map((id) => (
+                    <span key={id} style={{ color: ELEMENT_BY_ID[id].color }}>
+                      {ELEMENT_BY_ID[id].symbol} {ELEMENT_BY_ID[id].name}
+                    </span>
+                  ))}
+                </div>
+                <p>Tipagem campeã: {formatTyping(winner.elementIds)}. A batalha terminou após {battle.attacks.toLocaleString("pt-BR")} ataques simultâneos e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
               </div>
               <Trophy className="elemental-champion-trophy" size={31} />
               <button className="elemental-primary-button elemental-ok-button" type="button" onClick={() => setShowRanking(true)}>
@@ -1726,7 +1733,8 @@ export default function ElementalBattleGame({ participants }: Props) {
                 {rankingFighters.map((fighter) => (
                   <div className={"elemental-ranking-row" + (fighter.placement === 1 ? " champion" : "")} key={fighter.id}>
                     <span className="elemental-ranking-position">{fighter.placement ?? "—"}º</span>
-                    <span className="elemental-ranking-element">{ELEMENT_BY_ID[fighter.elementId].symbol}</span>
+                    <span className="elemental-ranking-element">{formatTypingSymbols(fighter.elementIds)}</span>
+                    <span className="elemental-ranking-type-name">{formatTyping(fighter.elementIds)}</span>
                     <div className="elemental-ranking-player">
                       <strong>{fighter.name}</strong>
                       <small>
@@ -1766,8 +1774,9 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0,5×</strong> Resistido</span>
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
-            <p>Todos os combatentes vivos escolhem um alvo aleatório ao mesmo tempo em cada rodada. Os alvos podem se repetir: 5 ou mais jogadores podem atacar a mesma pessoa, e quem ataca também pode ser atacado nessa rodada. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque.</p>
-            <p className="elemental-immunity-note">Imunidades nesta versão: Terra não recebe dano de Elétrico; Sombrio não recebe dano de Psíquico; Voador não recebe dano de Terra; Aço não recebe dano de Veneno.</p>
+            <p>Existem 18 tipos oficiais nesta versão. Cada participante recebe 1 tipo em 70% dos casos ou 2 tipos em 30%. O segundo tipo só pode formar uma combinação já usada por algum Pokémon ou forma oficial; as nove combinações ainda não utilizadas são excluídas. Não há tipagem natural tripla. Em cada rodada, o atacante usa aleatoriamente um de seus próprios tipos, recebendo o bônus de mesmo tipo (STAB). Se o defensor tiver dois tipos, as efetividades são multiplicadas entre si: por exemplo, 4×, 2×, 1×, 0,5×, 0,25× ou 0×.</p>
+            <p>Todos os combatentes vivos escolhem um alvo aleatório ao mesmo tempo, e os alvos podem se repetir. Quem ataca também pode ser atacado na mesma rodada. Cada combatente começa com 100 HP. A arena sorteia posições iniciais livres; ao atacar, cada criatura caminha até a região do alvo e permanece lá para os próximos movimentos.</p>
+            <p className="elemental-immunity-note">As imunidades seguem a tabela de tipos Pokémon. Exemplos: Normal e Lutador não atingem Fantasma; Elétrico não atinge Terra; Terra não atinge Voador; Psíquico não atinge Sombrio; Veneno não atinge Aço; Dragão não atinge Fada; Fantasma não atinge Normal.</p>
           </div>
         )}
       </section>
