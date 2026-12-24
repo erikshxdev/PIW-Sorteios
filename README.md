@@ -26,7 +26,8 @@ npm run build
 Para atualizar a cópia local:
 
 ```powershell
-git pull origin main
+git switch feature/elemental-battle-testing
+git pull origin feature/elemental-battle-testing
 npm install
 ```
 
@@ -47,32 +48,22 @@ npm install
 - Histórico diário, geral e acumulados por categoria.
 - Desfazer o último sorteio.
 - Adição manual de participante e persistência local no navegador.
-- Modo de teste global com 2 a 200 participantes fictícios (50 por padrão), utilizáveis na roleta e nos minijogos sem conexão Twitch.
+- Modo de teste global com 2 a 200 participantes fictícios (50 por padrão), utilizáveis na roleta e na Batalha Elemental sem conexão Twitch.
 
 ## Modo de teste global
 
-Na tela inicial da aba **Sorteio**, o painel **Players de teste** permite ativar/desativar participantes fictícios e escolher uma quantidade de 2 a 200 (50 por padrão). A configuração fica salva no navegador. Os mesmos players ficam disponíveis na roleta, na Batalha Elemental e no PIW Grand Prix. Um em cada cinco recebe badge SUB para permitir testar peso e sorteios exclusivos para SUBs.
+Na tela inicial da aba **Sorteio**, o painel **Players de teste** permite ativar/desativar participantes fictícios e escolher uma quantidade de 2 a 200 (50 por padrão). A configuração fica salva no navegador. Os mesmos players ficam disponíveis na roleta e na Batalha Elemental. Um em cada cinco recebe badge SUB para permitir testar peso e sorteios exclusivos para SUBs.
 
 Os players fictícios não são gravados na lista real da Twitch. Com a Twitch desconectada, a roleta usa os players de teste; com a Twitch conectada, participantes reais e fictícios podem concorrer juntos. Quando um player fictício ganha, o modo de teste permite encerrar a simulação sem mensagem do chat e sem salvar prêmio, bloqueio, histórico ou avançar o número do sorteio. Resultados de participantes reais continuam seguindo a confirmação normal da Twitch.
 
-## Jogos — PIW Grand Prix
+## Ideias futuras — PIW Grand Prix (pausado)
 
-O segundo minijogo é uma corrida arcade em um circuito técnico maior, com chicanes, curvas em S e hairpins. A pista e os karts são desenhados diretamente em Canvas vetorial e renderizados em alta densidade para evitar imagens ampliadas e borradas.
-- Usa os mesmos participantes reais da Twitch e os players fictícios do modo de teste.
-- Duração padrão de 1 minuto; opções de 2, 3 e 4 minutos.
-- O vencedor é escolhido aleatoriamente antes da largada, mas não é revelado durante a corrida.
-- A simulação cria disputa de posições e uma arrancada final do vencedor sorteado.
-- A contagem regressiva usa relógio absoluto para não travar caso o navegador atrase uma atualização.
-- Os nomes dos participantes aparecem sobre os karts com linhas-guia; o posicionamento tenta evitar sobreposição mesmo com muitos corredores.
-- O painel Top 10 é atualizado em tempo real, incluindo durante a contagem e na chegada.
-- Obstáculos fixos incluem cones, óleo, pneus e casca de banana. Eventos aleatórios podem gerar derrapagens, colisões, saída da pista, capotagens e explosões cartunescas.
-- Todos os participantes recebem posição no ranking; não há eliminação.
-- Ao cruzar a bandeirada, aparece o vencedor. Ao clicar em **OK**, o ranking completo é revelado.
-- O resultado da corrida existe apenas na sessão do navegador e não altera o histórico da roleta.
+A ideia do PIW Grand Prix está pausada por enquanto e não aparece na aba **Jogos**. A implementação existente foi preservada em `src/RacingGame.tsx` e `src/RacingGame.css` como base para uma possível retomada. O único minijogo disponível na interface neste momento é a **Batalha Elemental**.
+
 ## Jogos — Batalha Elemental
 
 A aba **Jogos** começa com o minijogo **Batalha Elemental**:
-- A batalha usa exclusivamente participantes reais que se inscreveram pelo chat da Twitch na aba Sorteio. Contas adicionadas manualmente sem ID Twitch não entram. É necessário manter a conexão do chat ativa e ter pelo menos 2 inscrições para iniciar. A lista de combatentes é capturada no início da batalha; novas inscrições ficam disponíveis para a próxima.
+- Com o modo de teste desligado, a batalha usa participantes reais que se inscreveram pelo chat da Twitch na aba Sorteio. Contas adicionadas manualmente sem ID Twitch não entram. É necessário manter a conexão do chat ativa e ter pelo menos 2 inscrições para iniciar. Com o modo de teste ligado, os jogadores fictícios também entram na batalha, sozinhos ou junto dos participantes reais. A lista de combatentes é capturada no início da batalha; novas inscrições ficam disponíveis para a próxima.
 - O jogo usa os **18 tipos tradicionais de Pokémon**: Normal, Fogo, Água, Elétrico, Planta, Gelo, Lutador, Veneno, Terra, Voador, Psíquico, Inseto, Pedra, Fantasma, Dragão, Sombrio, Aço e Fada.
 - Primeiro é sorteada a quantidade de tipos: **70% de chance de um tipo e 30% de chance de dois tipos**. Tipagens triplas naturais não são atribuídas. O tipo Stellar é exclusivo da mecânica de Terastalização e não entra no sorteio. Quando há dois tipos, o par precisa ser uma combinação já utilizada por algum Pokémon ou forma oficial; as nove combinações ainda não utilizadas ficam excluídas.
 - Em cada ataque, o participante usa aleatoriamente um de seus próprios tipos. O golpe recebe o bônus de mesmo tipo (STAB, 1,5×), e a efetividade defensiva contra um Pokémon de dois tipos é multiplicada entre os dois tipos: pode resultar em 4×, 2×, 1×, 0,5×, 0,25× ou 0×.
@@ -118,6 +109,10 @@ O link popout é usado para identificar o canal e oferecer a abertura do chat em
 O fluxo OAuth/PKCE, a consulta do ID do canal, a assinatura EventSub `channel.chat.message` e o processamento de mensagens estão implementados. A integração ainda precisa ser testada com a aplicação Twitch e o canal reais do proprietário; não considerar a conexão validada até testar entrada por palavra-chave, entrada livre, badge SUB e confirmação do ganhador.
 
 O token de acesso permanece em memória e é validado de hora em hora. Ao recarregar a página, será necessário conectar novamente. A reconexão após uma interrupção EventSub é manual nesta versão.
+
+## Política de publicação
+
+Deploys automáticos da Vercel estão desativados para commits do Git, inclusive na `main`. Uma publicação manual só deve ser iniciada mediante autorização explícita do proprietário. Não criar Preview ou Production durante o desenvolvimento normal.
 
 ## Publicar na Vercel
 
