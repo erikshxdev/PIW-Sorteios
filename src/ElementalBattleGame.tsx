@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react";
 
 type ElementId =
@@ -152,7 +152,7 @@ function resolveTurn(current: BattleState): BattleState {
 
   const nextLog = appendLog(current.log, {
     id: nextTurn,
-    text: isDefeated ? message + " " + target.name + foiDerrotado() : message,
+    text: isDefeated ? message + " " + target.name + " foi derrotado!" : message,
     kind: isDefeated ? "defeat" : power > 1 ? "effective" : power < 1 ? "resisted" : "normal",
   });
 
@@ -180,10 +180,6 @@ function resolveTurn(current: BattleState): BattleState {
     action: { attackerId: attacker.id, targetId: target.id, effectiveness: power },
     log: nextLog,
   };
-}
-
-function foiDerrotado(): string {
-  return "foi derrotado!";
 }
 
 function typeEffectLabel(value: number): string {
@@ -384,7 +380,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                     <article
                       className={classes}
                       key={fighter.id}
-                      style={{ borderColor: isWinner ? "#e8c878" : element.color + "88", ["--fighter-color" as string]: element.color } as React.CSSProperties}
+                      style={{ borderColor: isWinner ? "#e8c878" : element.color + "88", ["--fighter-color"]: element.color } as CSSProperties}
                     >
                       <div className="elemental-fighter-top">
                         <span className="elemental-fighter-symbol">{element.symbol}</span>
@@ -446,7 +442,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
             <p>O atacante e o alvo são escolhidos aleatoriamente a cada ação. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque; os demais confrontos seguem a tabela elemental.</p>
-            <p className="elemental-immunity-note">Imunidades nesta versão: Terra é imune a Elétrico; Sombrio é imune a Psíquico; Vento é imune a Terra; Metal é imune a Veneno; Psíquico é imune a Sombrio.</p>
+            <p className="elemental-immunity-note">Imunidades nesta versão: Terra é imune a Elétrico; Sombrio é imune a Psíquico; Vento é imune a Terra; Metal é imune a Veneno.</p>
           </div>
         )}
       </section>
