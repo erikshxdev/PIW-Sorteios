@@ -3,7 +3,7 @@ import { Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react
 
 type ElementId =
   | "fire" | "water" | "shadow" | "earth" | "psychic" | "electric"
-  | "plant" | "ice" | "light" | "wind" | "metal" | "poison";
+  | "plant" | "ice" | "fairy" | "flying" | "steel" | "poison";
 
 interface ElementInfo {
   id: ElementId;
@@ -60,9 +60,9 @@ const ELEMENTS: ElementInfo[] = [
   { id: "electric", name: "Elétrico", symbol: "⚡", color: "#e8c64e", description: "Velocidade e descarga." },
   { id: "plant", name: "Planta", symbol: "🌿", color: "#72bd73", description: "Natureza e crescimento." },
   { id: "ice", name: "Gelo", symbol: "❄️", color: "#79cbd5", description: "Frio e congelamento." },
-  { id: "light", name: "Luz", symbol: "✨", color: "#ebd17e", description: "Energia luminosa." },
-  { id: "wind", name: "Vento", symbol: "🌪️", color: "#8fc6b7", description: "Agilidade e correntes de ar." },
-  { id: "metal", name: "Metal", symbol: "⚙️", color: "#9ca9bb", description: "Defesa e precisão." },
+  { id: "fairy", name: "Fada", symbol: "✨", color: "#ebd17e", description: "Magia e encantamento." },
+  { id: "flying", name: "Voador", symbol: "🌪️", color: "#8fc6b7", description: "Agilidade e domínio dos céus." },
+  { id: "steel", name: "Aço", symbol: "⚙️", color: "#9ca9bb", description: "Defesa e precisão." },
   { id: "poison", name: "Veneno", symbol: "☠️", color: "#a58ac8", description: "Toxinas e desgaste." },
 ];
 
@@ -71,18 +71,18 @@ const ELEMENT_BY_ID = Object.fromEntries(ELEMENTS.map((element) => [element.id, 
 // Values are the damage multiplier for the attacking element against the target element.
 // 0 = immune, 0.5 = resisted, 1 = normal, 2 = super effective.
 const TYPE_CHART: Record<ElementId, Partial<Record<ElementId, number>>> = {
-  fire: { plant: 2, ice: 2, metal: 2, water: 0.5, earth: 0.5 },
-  water: { fire: 2, earth: 2, metal: 2, plant: 0.5, ice: 0.5, poison: 0.5 },
-  shadow: { psychic: 2, light: 2, metal: 0.5 },
-  earth: { electric: 2, fire: 2, poison: 2, metal: 2, wind: 0, plant: 0.5 },
-  psychic: { poison: 2, shadow: 0, metal: 0.5 },
-  electric: { water: 2, wind: 2, earth: 0, metal: 0.5, plant: 0.5 },
-  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, metal: 0.5 },
-  ice: { plant: 2, wind: 2, earth: 2, fire: 0.5, water: 0.5, metal: 0.5 },
-  light: { shadow: 2, psychic: 2, metal: 0.5 },
-  wind: { earth: 2, poison: 2, plant: 0.5, ice: 0.5, electric: 0.5 },
-  metal: { ice: 2, light: 2, fire: 0.5, earth: 0.5 },
-  poison: { plant: 2, psychic: 2, metal: 0, earth: 0.5, water: 0.5 },
+  fire: { plant: 2, ice: 2, steel: 2, fairy: 2, water: 0.5, fire: 0.5 },
+  water: { fire: 2, earth: 2, plant: 0.5, water: 0.5 },
+  shadow: { psychic: 2, fairy: 0.5, shadow: 0.5 },
+  earth: { electric: 2, fire: 2, poison: 2, steel: 2, flying: 0, plant: 0.5 },
+  psychic: { poison: 2, shadow: 0, steel: 0.5, psychic: 0.5 },
+  electric: { water: 2, flying: 2, earth: 0, electric: 0.5, plant: 0.5 },
+  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, flying: 0.5, steel: 0.5, plant: 0.5 },
+  ice: { plant: 2, earth: 2, flying: 2, fire: 0.5, water: 0.5, steel: 0.5, ice: 0.5 },
+  fairy: { shadow: 2, poison: 0.5, steel: 0.5 },
+  flying: { plant: 2, electric: 0.5, ice: 0.5, steel: 0.5 },
+  steel: { ice: 2, fairy: 2, fire: 0.5, water: 0.5, electric: 0.5, steel: 0.5 },
+  poison: { plant: 2, fairy: 2, steel: 0, earth: 0.5, poison: 0.5 },
 };
 
 function randomInt(min: number, max: number): number {
@@ -443,7 +443,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
             <p>O atacante e o alvo são escolhidos aleatoriamente a cada ação. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque; os demais confrontos seguem a tabela elemental.</p>
-            <p className="elemental-immunity-note">Imunidades nesta versão: Terra é imune a Elétrico; Sombrio é imune a Psíquico; Vento é imune a Terra; Metal é imune a Veneno.</p>
+            <p className="elemental-immunity-note">Imunidades nesta versão: Terra é imune a Elétrico; Sombrio é imune a Psíquico; Voador é imune a Terra; Aço é imune a Veneno.</p>
           </div>
         )}
       </section>
