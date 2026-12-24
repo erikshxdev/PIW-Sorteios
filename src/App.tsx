@@ -224,12 +224,12 @@ export default function App() {
   );
   const gameParticipants = useMemo(
     () => [
-      ...data.participants
+      ...(twitchConnected ? data.participants
         .filter((person) => Boolean(person.twitchUserId))
-        .map((person) => ({ id: person.id, name: person.name })),
+        .map((person) => ({ id: person.id, name: person.name })) : []),
       ...testParticipants.map((person) => ({ id: person.id, name: person.name })),
     ],
-    [data.participants, testParticipants],
+    [data.participants, testParticipants, twitchConnected],
   );
   const gameConnected = twitchConnected || testParticipants.length >= 2;
   const filteredPeople = useMemo(() => {
