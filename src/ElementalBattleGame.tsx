@@ -599,7 +599,7 @@ function drawCreature(
   offset: { x: number; y: number },
   incomingCount: number,
   winner: boolean,
-  spriteAtlas: HTMLImageElement | null,
+  spriteAtlases: Array<HTMLImageElement | null>,
 ): void {
   const typeInfos = fighter.elementIds.map((id) => ELEMENT_BY_ID[id]);
   const primary = typeInfos[0];
@@ -641,8 +641,8 @@ function drawCreature(
   }
 
   const spriteIndex = ELEMENTS.findIndex((element) => element.id === primary.id);
-  if (spriteAtlas && spriteAtlas.complete && spriteAtlas.naturalWidth > 0 && spriteIndex >= 0) {
-    const sourceX = (spriteIndex % 6) * SPRITE_CELL_SIZE;
+  const spriteStrip = spriteIndex >= 0 ? spriteAtlases[spriteIndex % 6] : null;
+  if (spriteStrip && spriteStrip.complete && spriteStrip.naturalWidth > 0 && spriteIndex >= 0) {
     const sourceY = Math.floor(spriteIndex / 6) * SPRITE_CELL_SIZE;
     ctx.shadowColor = primary.color;
     ctx.shadowBlur = winner ? 13 : 7;
@@ -651,8 +651,8 @@ function drawCreature(
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(
-      spriteAtlas,
-      sourceX,
+      spriteStrip,
+      0,
       sourceY,
       SPRITE_CELL_SIZE,
       SPRITE_CELL_SIZE,
@@ -1145,21 +1145,34 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
   const roundStartPositionsRef = useRef<Map<string, ArenaPosition>>(new Map());
   const lastMovementTurnRef = useRef<number | null>(null);
   const knockoutNoticeRef = useRef<{ turn: number; fighters: Fighter[]; startedAt: number } | null>(null);
-  const spriteAtlasRef = useRef<HTMLImageElement | null>(null);
+  const spriteAtlasRef = useRef<Array<HTMLImageElement | null>>([]);
   const [spriteReady, setSpriteReady] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const spriteAtlas = new Image();
-    spriteAtlas.onload = () => {
-      if (!active) return;
-      spriteAtlasRef.current = spriteAtlas;
-      setSpriteReady(true);
-    };
-    spriteAtlas.onerror = () => {
-      if (active) setSpriteReady(false);
-    };
-    spriteAtlas.src = "/sprites/elemental-creatures.png";
+    const spriteImages = Array.from({ length: 6 }, (_, index) => {
+      const image = new Image();
+      image.src = "/sprites/columns/creatures-" + index + ".png";
+      return image;
+    });
+
+    Promise.all(spriteImages.map((image) => new Promise<HTMLImageElement>((resolve, reject) => {
+      if (image.complete && image.naturalWidth > 0) {
+        resolve(image);
+        return;
+      }
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Falha ao carregar uma faixa de sprites."));
+    })))
+      .then((loadedImages) => {
+        if (!active) return;
+        spriteAtlasRef.current = loadedImages;
+        setSpriteReady(true);
+      })
+      .catch(() => {
+        if (active) setSpriteReady(false);
+      });
+
     return () => {
       active = false;
     };
