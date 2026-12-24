@@ -221,6 +221,16 @@ Cada resultado deve guardar número do sorteio, ID Twitch, nome, condição SUB,
 
 ---
 
+## PIW Grand Prix e modo de teste global
+
+Na tela inicial de Sorteio, o modo **Players de teste** pode ser ligado para gerar de 2 a 200 participantes fictícios (50 por padrão). A configuração é salva no navegador e os mesmos participantes são usados pela roleta, Batalha Elemental e PIW Grand Prix, sem serem inseridos no roster real persistido da Twitch. Um em cada cinco participantes recebe a marca SUB para testar multiplicadores e sorteios exclusivos. Se um fictício ganhar a roleta, o resultado pode ser encerrado sem confirmação e não é gravado no histórico.
+
+O **PIW Grand Prix** é uma corrida arcade com duração padrão de 1 minuto e opções até 4 minutos. O vencedor é definido aleatoriamente no início e não é revelado antes da bandeirada. O circuito técnico é desenhado em Canvas vetorial por pontos de controle e curvas spline, com chicanes, curvas em S e hairpins. O canvas usa backing store ajustado ao devicePixelRatio para preservar nitidez.
+
+A contagem regressiva e a duração da prova usam timestamps absolutos (`Date.now`) em vez de acumular deltas de `setInterval`; isso evita perder tempo ou ficar preso na contagem quando o navegador atrasa uma atualização. Pausar/continuar compensa o tempo pausado.
+
+Todos os karts recebem etiquetas com o nome do participante e uma linha-guia até o veículo. O posicionador tenta distribuir etiquetas sem sobreposição. Um painel Top 10 é recalculado a cada atualização da corrida e mostra mudanças de posição ao vivo. Eventos como óleo, barreiras, saída da pista, capotagem e explosão são visuais e não alteram o vencedor sorteado. Ao terminar, o campeão é exibido e o ranking completo aparece após clicar em OK.
+
 ## 9. Arquitetura e armazenamento
 
 ### Atual
