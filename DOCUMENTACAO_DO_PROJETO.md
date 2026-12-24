@@ -250,7 +250,7 @@ Usar transações para que prêmio, resultado e bloqueio sejam gravados juntos.
 
 ---
 
-## 10. Executar e testar
+## 12. Executar e testar
 
 Requisitos: Node.js 24 ou superior, npm, Git e Visual Studio Code.
 
@@ -273,11 +273,14 @@ npm run dev
 
 ---
 
-## 11. Arquivos principais
+## 13. Arquivos principais
 
 - `src/App.tsx`: interface, regras de sorteio, entradas e confirmação.
 - `src/twitch.ts`: extração de canal, OAuth PKCE, validação, lookup Helix e EventSub.
-- `src/styles.css`: layout e aparência responsiva.
+- `src/ElementalBattleGame.tsx`: lógica e apresentação da Batalha Elemental.
+- `src/RacingGame.tsx`: lógica, simulação e pista vetorial do PIW Grand Prix.
+- `src/RacingGame.css`: estilos responsivos do PIW Grand Prix.
+- `src/styles.css`: layout global, modo de teste e seletor dos jogos.
 - `src/main.tsx`: inicialização React.
 - `src/vite-env.d.ts`: tipos Vite.
 - `package.json`: dependências e scripts.
