@@ -118,7 +118,7 @@ const UNUSED_DUAL_COMBINATIONS = new Set([
   "normal|steel",
   "ice|normal",
   "ice|poison",
-  "fairy|earth",
+  "earth|fairy",
   "ghost|rock",
   "bug|dragon",
   "fairy|fire",
@@ -577,7 +577,7 @@ function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive:
   ctx.restore();
 }
 
-const SPRITE_CELL_SIZE = 32;
+const SPRITE_CELL_SIZE = 20;
 
 function drawCreature(
   ctx: CanvasRenderingContext2D,
@@ -1127,7 +1127,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
   const lastMovementTurnRef = useRef<number | null>(null);
   const knockoutNoticeRef = useRef<{ turn: number; fighters: Fighter[]; startedAt: number } | null>(null);
   const spriteAtlasRef = useRef<HTMLImageElement | null>(null);
-  const [, setSpriteReady] = useState(false);
+  const [spriteReady, setSpriteReady] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -1250,7 +1250,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
 
     const drawFrame = (now: number) => {
       const elapsed = now - startTime;
-      const hasAnimatedActions = Boolean(actions?.length) && (status === "running" || status === "finished");
+      const hasAnimatedActions = Boolean(actions?.length) && status === "running";
       const progress = hasAnimatedActions
         ? Math.min(1, Math.max(0, elapsed / TURN_INTERVAL_MS))
         : 1;
@@ -1403,7 +1403,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
         ctx.fillRect(x, y, 2, 2);
       }
 
-      if (status === "finished" && winnerId) {
+      if (status === "finished" && winnerId && !(knockoutNotice && knockoutAge < 2800)) {
         const champion = fighterById.get(winnerId);
         if (champion) {
           ctx.save();
@@ -1463,6 +1463,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const [simulationMode, setSimulationMode] = useState(true);
   const [selectedDuration, setSelectedDuration] = useState(1);
   const [showRanking, setShowRanking] = useState(false);
+  const [winnerRevealReady, setWinnerRevealReady] = useState(false);
 
   const simulatedParticipants = useMemo(
     () => Array.from({ length: SIMULATION_COUNT }, (_, index) => ({
@@ -1482,6 +1483,15 @@ export default function ElementalBattleGame({ participants }: Props) {
     (a, b) => (a.placement ?? Number.MAX_SAFE_INTEGER) - (b.placement ?? Number.MAX_SAFE_INTEGER),
   ) ?? [];
   const recentLogs = battle?.log.slice().reverse() ?? [];
+
+  useEffect(() => {
+    if (battle?.status !== "finished") {
+      setWinnerRevealReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setWinnerRevealReady(true), 2850);
+    return () => window.clearTimeout(timer);
+  }, [battle?.status, battle?.turn]);
 
   useEffect(() => {
     if (!battle) return;
@@ -1510,6 +1520,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const startBattle = () => {
     if (activeParticipants.length < 2) return;
     setShowRanking(false);
+    setWinnerRevealReady(false);
     const fighters: Fighter[] = activeParticipants.map((participant) => ({
       id: participant.id,
       name: participant.name,
@@ -1550,6 +1561,7 @@ export default function ElementalBattleGame({ participants }: Props) {
   const resetBattle = () => {
     setBattle(null);
     setShowRanking(false);
+    setWinnerRevealReady(false);
   };
 
   return (
@@ -1642,7 +1654,7 @@ export default function ElementalBattleGame({ participants }: Props) {
 
       {battle && (
         <>
-          {battle.status === "finished" && winner && !showRanking && (
+          {battle.status === "finished" && winner && winnerRevealReady && !showRanking && (
             <section className="elemental-champion">
               <div className="elemental-champion-symbol">{formatTypingSymbols(winner.elementIds)}</div>
               <div>
