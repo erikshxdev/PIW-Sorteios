@@ -42,6 +42,8 @@ interface BattleState {
   status: "assigning" | "running" | "paused" | "finished";
   fighters: Fighter[];
   turn: number;
+  durationMinutes: number;
+  baseDamage: number;
   log: BattleLogEntry[];
   action: BattleAction | null;
   winnerId: string | null;
@@ -50,6 +52,9 @@ interface BattleState {
 interface Props {
   participants: BattleParticipant[];
 }
+
+const TURN_INTERVAL_MS = 650;
+const SIMULATION_COUNT = 50;
 
 const ELEMENTS: ElementInfo[] = [
   { id: "fire", name: "Fogo", symbol: "🔥", color: "#f07845", description: "Queimadura e pressão ofensiva." },
@@ -101,6 +106,22 @@ function appendLog(log: BattleLogEntry[], entry: BattleLogEntry): BattleLogEntry
   return [...log, entry].slice(-14);
 }
 
+function calculateBaseDamage(participantCount: number, durationMinutes: number): number {
+  const targetHealthPool = Math.max(100, (participantCount - 1) * 100);
+  const plannedActions = Math.max(1, durationMinutes * 60_000 / TURN_INTERVAL_MS);
+  // A modest safety margin accounts for resisted attacks, immunities and overkill.
+  return Math.max(1, Math.round((targetHealthPool / plannedActions) * 1.5 * 10) / 10);
+}
+
+function formatBattleTime(seconds: number): string {
+  const rounded = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(rounded / 60);
+  const remainingSeconds = rounded % 60;
+  return minutes > 0
+    ? minutes + "m " + String(remainingSeconds).padStart(2, "0") + "s"
+    : remainingSeconds + "s";
+}
+
 function resolveTurn(current: BattleState): BattleState {
   const alive = current.fighters.filter((fighter) => fighter.alive);
   if (alive.length <= 1) {
@@ -134,8 +155,9 @@ function resolveTurn(current: BattleState): BattleState {
     };
   }
 
-  const baseDamage = randomInt(19, 29);
-  const damage = Math.round(baseDamage * power);
+  const damageVariation = 0.82 + Math.random() * 0.36;
+  const baseDamage = Math.max(1, Math.round(current.baseDamage * damageVariation));
+  const damage = Math.max(1, Math.round(baseDamage * power));
   const updatedFighters = current.fighters.map((fighter) => {
     if (fighter.id !== target.id) return fighter;
     const hp = Math.max(0, fighter.hp - damage);
@@ -192,8 +214,18 @@ function typeEffectLabel(value: number): string {
 export default function ElementalBattleGame({ participants }: Props) {
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [simulationMode, setSimulationMode] = useState(true);
+  const [selectedDuration, setSelectedDuration] = useState(1);
 
-  const activeCount = participants.length;
+  const simulatedParticipants = useMemo(
+    () => Array.from({ length: SIMULATION_COUNT }, (_, index) => ({
+      id: "simulation-player-" + String(index + 1).padStart(2, "0"),
+      name: "Jogador " + String(index + 1).padStart(2, "0"),
+    })),
+    [],
+  );
+  const activeParticipants = simulationMode ? simulatedParticipants : participants;
+  const activeCount = activeParticipants.length;
   const aliveCount = useMemo(
     () => battle?.fighters.filter((fighter) => fighter.alive).length ?? 0,
     [battle],
@@ -220,25 +252,32 @@ export default function ElementalBattleGame({ participants }: Props) {
     if (battle.status === "running") {
       const timer = window.setTimeout(() => {
         setBattle((current) => current?.status === "running" ? resolveTurn(current) : current);
-      }, 920);
+      }, TURN_INTERVAL_MS);
       return () => window.clearTimeout(timer);
     }
   }, [battle?.status, battle?.turn]);
 
   const startBattle = () => {
-    if (participants.length < 2) return;
-    const fighters: Fighter[] = participants.map((participant) => ({
+    if (activeParticipants.length < 2) return;
+    const fighters: Fighter[] = activeParticipants.map((participant) => ({
       id: participant.id,
       name: participant.name,
       elementId: randomElement().id,
       hp: 100,
       alive: true,
     }));
+    const baseDamage = calculateBaseDamage(fighters.length, selectedDuration);
     setBattle({
       status: "assigning",
       fighters,
       turn: 0,
-      log: [{ id: -1, text: "Os elementos foram sorteados. Cada participante recebeu um tipo aleatório!", kind: "normal" }],
+      durationMinutes: selectedDuration,
+      baseDamage,
+      log: [{
+        id: -1,
+        text: "Os " + fighters.length + " combatentes receberam elementos aleatórios. Duração escolhida: " + selectedDuration + " minuto(s). Dano base: " + baseDamage + " HP por ataque.",
+        kind: "normal",
+      }],
       action: null,
       winnerId: null,
     });
@@ -276,12 +315,12 @@ export default function ElementalBattleGame({ participants }: Props) {
         <div className="elemental-participant-total">
           <Users size={16} />
           <strong>{activeCount}</strong>
-          <span>participantes ativos</span>
+          <span>{simulationMode ? "jogadores simulados" : "participantes ativos"}</span>
         </div>
       </section>
 
       <section className="elemental-controls panel">
-        <div>
+        <div className="elemental-setup">
           <strong>{battle ? "Batalha em andamento" : "Preparar batalha"}</strong>
           <small>
             {battle
@@ -292,8 +331,29 @@ export default function ElementalBattleGame({ participants }: Props) {
                   : battle.status === "assigning"
                     ? "Distribuindo elementos aleatórios..."
                     : "Os ataques e alvos são definidos aleatoriamente."
-              : "Será usada a lista atual de participantes ativos da aba Sorteio."}
+              : simulationMode
+                ? "Modo de teste isolado: 50 jogadores fictícios. Não altera a lista real."
+                : "Será usada a lista atual de participantes ativos da aba Sorteio."}
           </small>
+          {!battle && (
+            <div className="elemental-source-switch" role="group" aria-label="Origem dos participantes">
+              <button className={simulationMode ? "selected" : ""} type="button" onClick={() => setSimulationMode(true)}>
+                Simular 50 jogadores
+              </button>
+              <button className={!simulationMode ? "selected" : ""} type="button" onClick={() => setSimulationMode(false)}>
+                Participantes reais
+              </button>
+            </div>
+          )}
+          {!battle && (
+            <label className="elemental-duration-control">
+              <span>Duração da luta</span>
+              <select value={selectedDuration} onChange={(event) => setSelectedDuration(Number(event.target.value))}>
+                {[1, 2, 3, 4].map((minutes) => <option key={minutes} value={minutes}>{minutes} {minutes === 1 ? "minuto" : "minutos"}</option>)}
+              </select>
+              <small>O dano é ajustado para aproximar a luta desse tempo.</small>
+            </label>
+          )}
         </div>
         <div className="elemental-control-buttons">
           {battle?.status === "running" || battle?.status === "paused" ? (
@@ -314,7 +374,7 @@ export default function ElementalBattleGame({ participants }: Props) {
         </div>
       </section>
 
-      {activeCount < 2 && !battle && (
+      {activeCount < 2 && !battle && !simulationMode && (
         <div className="elemental-empty panel">
           <Users size={27} />
           <strong>Precisamos de pelo menos 2 participantes</strong>
@@ -330,7 +390,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <div>
                 <span className="eyebrow">ÚLTIMO SOBREVIVENTE</span>
                 <h2>{winner.name} venceu!</h2>
-                <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.turn} ações.</p>
+                <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.turn} ataques e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
               </div>
               <Trophy className="elemental-champion-trophy" size={31} />
             </section>
@@ -346,7 +406,8 @@ export default function ElementalBattleGame({ participants }: Props) {
                 <div className="elemental-live-stats">
                   <span><strong>{aliveCount}</strong> vivos</span>
                   <span><strong>{battle.fighters.length - aliveCount}</strong> derrotados</span>
-                  <span><strong>{battle.turn}</strong> ações</span>
+                  <span><strong>{battle.turn}</strong> ataques</span>
+                  <span><strong>{battle.durationMinutes} min</strong> alvo</span>
                 </div>
               </div>
 
@@ -381,22 +442,19 @@ export default function ElementalBattleGame({ participants }: Props) {
                     <article
                       className={classes}
                       key={fighter.id + "-" + (attacking || targeted ? battle.turn : 0)}
+                      title={fighter.name + " · " + element.name + " · " + fighter.hp + " HP"}
                       style={{ borderColor: isWinner ? "#e8c878" : element.color + "88", ["--fighter-color"]: element.color } as CSSProperties}
                     >
-                      <div className="elemental-fighter-top">
-                        <span className="elemental-fighter-symbol">{element.symbol}</span>
-                        <span className={"elemental-fighter-state " + (fighter.alive ? "alive" : "defeated")}>
-                          {fighter.alive ? "VIVO" : "DERROTADO"}
-                        </span>
+                      <span className={"elemental-fighter-state-dot " + (fighter.alive ? "alive" : "defeated")} />
+                      <div className="elemental-fighter-avatar-wrap">
+                        <span className="elemental-fighter-avatar">{fighter.alive ? "🧑" : "💀"}</span>
+                        <span className="elemental-fighter-element-badge" aria-label={element.name} title={element.name}>{element.symbol}</span>
                       </div>
-                      <strong className="elemental-fighter-name" title={fighter.name}>{fighter.name}</strong>
+                      <strong className="elemental-fighter-name">{fighter.name}</strong>
                       <span className="elemental-fighter-element">{element.name}</span>
-                      <div className="elemental-hp-row">
-                        <span>HP</span>
-                        <strong>{fighter.hp}/100</strong>
-                      </div>
                       <div className="elemental-hp-track"><i style={{ width: fighter.hp + "%", background: element.color }} /></div>
-                      {isWinner && <span className="elemental-winner-tag"><Trophy size={11} /> CAMPEÃO</span>}
+                      <span className="elemental-fighter-hp">{fighter.hp} HP</span>
+                      {isWinner && <span className="elemental-winner-tag"><Trophy size={10} /> CAMPEÃO</span>}
                     </article>
                   );
                 })}
@@ -443,7 +501,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
             <p>O atacante e o alvo são escolhidos aleatoriamente a cada ação. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque; os demais confrontos seguem a tabela elemental.</p>
-            <p className="elemental-immunity-note">Imunidades nesta versão: Terra é imune a Elétrico; Sombrio é imune a Psíquico; Voador é imune a Terra; Aço é imune a Veneno.</p>
+            <p className="elemental-immunity-note">Imunidades nesta versão: Terra não recebe dano de Elétrico; Sombrio não recebe dano de Psíquico; Voador não recebe dano de Terra; Aço não recebe dano de Veneno.</p>
           </div>
         )}
       </section>
