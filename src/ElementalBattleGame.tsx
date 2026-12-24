@@ -339,7 +339,7 @@ export default function ElementalBattleGame({ participants }: Props) {
       hp: 100,
       alive: true,
     }));
-    const baseDamage = calculateBaseDamage(fighters.length, selectedDuration);
+    const baseDamage = calculateBaseDamage(selectedDuration);
     setBattle({
       status: "assigning",
       fighters,
