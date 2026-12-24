@@ -51,15 +51,23 @@ npm install
 ## Jogos — Batalha Elemental
 
 A aba **Jogos** começa com o minijogo **Batalha Elemental**:
-- Usa os participantes ativos cadastrados na aba Sorteio; ganhadores que ainda estão em pausa não entram.
-- Cada participante recebe um elemento aleatório entre Fogo, Água, Sombrio, Terra, Psíquico, Elétrico, Planta, Gelo, Fada, Voador, Aço e Veneno. Elementos repetidos são permitidos.
-- A cada ação, o atacante e o alvo são escolhidos aleatoriamente.
-- Cada combatente começa com 100 HP. O dano respeita efetividade (2×), resistência (0,5×) e imunidade (0×).
-- Imunidades bloqueiam completamente o dano do elemento correspondente. A batalha termina quando resta apenas um participante vivo.
-- É possível pausar, continuar e iniciar uma nova batalha. O registro mostra os ataques, golpes efetivos, resistências, imunidades e eliminações.
-- A batalha é independente da roleta e não altera o histórico de prêmios. A simulação acontece no navegador e não é persistida após recarregar a página.
+- A batalha usa exclusivamente participantes reais que se inscreveram pelo chat da Twitch na aba Sorteio. Contas adicionadas manualmente sem ID Twitch não entram. É necessário manter a conexão do chat ativa e ter pelo menos 2 inscrições para iniciar. A lista de combatentes é capturada no início da batalha; novas inscrições ficam disponíveis para a próxima.
+- O jogo usa os **18 tipos tradicionais de Pokémon**: Normal, Fogo, Água, Elétrico, Planta, Gelo, Lutador, Veneno, Terra, Voador, Psíquico, Inseto, Pedra, Fantasma, Dragão, Sombrio, Aço e Fada.
+- Primeiro é sorteada a quantidade de tipos: **70% de chance de um tipo e 30% de chance de dois tipos**. Tipagens triplas naturais não são atribuídas. O tipo Stellar é exclusivo da mecânica de Terastalização e não entra no sorteio. Quando há dois tipos, o par precisa ser uma combinação já utilizada por algum Pokémon ou forma oficial; as nove combinações ainda não utilizadas ficam excluídas.
+- Em cada ataque, o participante usa aleatoriamente um de seus próprios tipos. O golpe recebe o bônus de mesmo tipo (STAB, 1,5×), e a efetividade defensiva contra um Pokémon de dois tipos é multiplicada entre os dois tipos: pode resultar em 4×, 2×, 1×, 0,5×, 0,25× ou 0×.
+- Antes de começar, é possível selecionar 1, 2, 3 ou 4 minutos. O dano base considera a efetividade média e o STAB para aproximar a duração escolhida; imunidades, tipagens duplas e variação dos golpes podem adiantar ou atrasar o resultado.
+- **Todos os combatentes vivos atacam simultaneamente em cada rodada.** Cada participante recebe um alvo inicial aleatório e continua atacando o mesmo alvo até ele ser eliminado ou até outro agressor assumir o agro. Vários podem atacar o mesmo alvo (por exemplo, 5 contra 1), e um participante pode atacar e receber ataques na mesma rodada.
+- Cada combatente mantém uma tabela individual de agro baseada no dano acumulado que recebeu de cada agressor. Depois de cada rodada, quem causou mais dano efetivo assume o agro e se torna o novo alvo. Dano bloqueado por imunidade e excesso de dano após o nocaute não geram agro; em caso de empate, o alvo atual é mantido. Se o alvo morrer, o jogador troca para o agressor com maior agro entre os sobreviventes ou escolhe outro aleatoriamente se ainda não tiver sofrido dano.
+- Cada combatente começa com 100 HP. A tabela de efetividade segue os multiplicadores dos jogos Pokémon e inclui imunidades.
+- A arena é um estádio visto de cima, desenhado em Canvas. Ela usa 18 sprites originais de criaturas, um para cada tipo primário, em vez de uma única silhueta recolorida. A segunda tipagem aparece como um segundo emblema e uma aura complementar.
+- Cada participante recebe uma posição inicial aleatória distribuída por toda a arena. Todos se movimentam a cada rodada: perseguem seus alvos, fazem deslocamentos laterais e orbitam adversários próximos. As posições finais são preservadas e usadas como ponto de partida do próximo movimento, sem retornar a locais fixos. A câmera acompanha o conjunto de sobreviventes e aproxima o zoom conforme o espaço ocupado diminui.
+- Os ataques têm efeitos visuais distintos por tipo, com projéteis, trajetórias e impactos. Ataques concentrados exibem a quantidade de golpes que convergiram no mesmo alvo.
+- Quando alguém é eliminado, seu nome e sua tipagem aparecem em um aviso temporário e depois desaparecem. Ao fim, somente o campeão permanece em destaque no centro da arena até o organizador clicar em **OK**; em seguida, é exibido o ranking completo do 1º ao último participante.
+- Cada posição do ranking é única. Participantes eliminados na mesma rodada recebem posições em ordem aleatória, pois foram derrotados simultaneamente. Se os últimos combatentes forem nocauteados exatamente ao mesmo tempo, uma escolha aleatória de desempate mantém um único sobrevivente.
+- É possível pausar, continuar e iniciar uma nova batalha. O registro mostra ataques simultâneos, alvos concentrados, golpes efetivos, imunidades e eliminações.
+- A batalha é independente da roleta e não altera o histórico de prêmios. O bloqueio por premiação vale apenas para sorteios: um participante do chat pode lutar mesmo que esteja temporariamente bloqueado para ganhar outro prêmio. A batalha e seus resultados existem somente durante a sessão atual do navegador.
 
-Os tipos e a tabela elemental estão isolados em `src/ElementalBattleGame.tsx`, preparados para balanceamento e novos minijogos.
+Os tipos, as combinações permitidas e a tabela elemental estão isolados em `src/ElementalBattleGame.tsx`. Os sprites usados na arena ficam em `public/sprites/columns/creatures-0.png` a `creatures-5.png`.
 
 ## Configurar a Twitch
 
