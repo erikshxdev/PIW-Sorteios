@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, CalendarDays, Check, ChevronRight, Clock3, Crown, Dices,
-  Flag, Gift, History, Plus, Search, Star, Swords, Trash2, Trophy, Users, Wallet, X,
+  Gift, History, Plus, Search, Star, Swords, Trash2, Trophy, Users, Wallet, X,
 } from "lucide-react";
 import {
   beginTwitchAuthorization,
@@ -15,7 +15,6 @@ import {
   type TwitchChatMessage,
 } from "./twitch";
 import ElementalBattleGame from "./ElementalBattleGame";
-import RacingGame from "./RacingGame";
 
 type PrizeType = "KK" | "DD" | "POKEMON" | "ITEM";
 type View = "draw" | "history" | "games";
@@ -162,7 +161,6 @@ export default function App() {
   const [view, setView] = useState<View>("draw");
   const [testMode, setTestMode] = useState(() => localStorage.getItem("piw-sorteios-test-mode") === "true");
   const [testPlayerCount, setTestPlayerCount] = useState(() => localStorage.getItem("piw-sorteios-test-count") ?? "50");
-  const [selectedGame, setSelectedGame] = useState<"battle" | "racing">("battle");
   const [showBlocked, setShowBlocked] = useState(false);
   const [search, setSearch] = useState("");
   const [historyMode, setHistoryMode] = useState<"day" | "all">("day");
@@ -769,7 +767,7 @@ export default function App() {
               <div>
                 <span className="eyebrow">FERRAMENTAS DE TESTE</span>
                 <h2>Players de teste</h2>
-                <p>Use participantes fictícios na roleta, na Batalha Elemental e na Corrida, sem precisar conectar a Twitch.</p>
+                <p>Use participantes fictícios na roleta e na Batalha Elemental, sem precisar conectar a Twitch.</p>
               </div>
               <label className="test-mode-toggle">
                 <input type="checkbox" checked={testMode} onChange={(event) => setTestMode(event.target.checked)} />
@@ -1018,18 +1016,7 @@ export default function App() {
       ) : null}
 
       <main className="page games-page" hidden={view !== "games"} aria-hidden={view !== "games"}>
-        <section className="panel games-switcher">
-          <button className={selectedGame === "battle" ? "games-switch-button active" : "games-switch-button"} type="button" onClick={() => setSelectedGame("battle")}>
-            <Swords size={16} /> Batalha Elemental
-          </button>
-          <button className={selectedGame === "racing" ? "games-switch-button active" : "games-switch-button"} type="button" onClick={() => setSelectedGame("racing")}>
-            <Flag size={16} /> PIW Grand Prix
-          </button>
-          {testMode && <span className="games-test-pill">{testParticipants.length} players de teste ativos</span>}
-        </section>
-        {selectedGame === "battle"
-          ? <ElementalBattleGame participants={gameParticipants} chatConnected={gameConnected} testMode={testMode} />
-          : <RacingGame participants={gameParticipants} chatConnected={gameConnected} />}
+        <ElementalBattleGame participants={gameParticipants} chatConnected={gameConnected} testMode={testMode} />
       </main>
 
       {stage !== "idle" && (
