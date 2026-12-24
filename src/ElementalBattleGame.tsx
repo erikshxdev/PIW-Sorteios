@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react";
 
 type ElementId =
@@ -284,6 +284,493 @@ function resolveTurn(current: BattleState): BattleState {
   };
 }
 
+
+interface ElementalArenaCanvasProps {
+  fighters: Fighter[];
+  actions: BattleAction[] | null;
+  status: BattleState["status"];
+  turn: number;
+  winnerId: string | null;
+}
+
+const ARENA_WIDTH = 1200;
+const ARENA_HEIGHT = 700;
+
+function arenaPoint(index: number, count: number): { x: number; y: number } {
+  const angle = index * 2.399963229728653;
+  const radius = Math.sqrt((index + 0.45) / Math.max(1, count)) * 0.84;
+  const wobble = Math.sin(index * 17.17) * 5;
+  return {
+    x: 600 + Math.cos(angle) * 440 * radius + wobble,
+    y: 412 + Math.sin(angle) * 196 * radius + Math.cos(index * 9.3) * 3,
+  };
+}
+
+function fighterShortName(name: string): string {
+  return name.length > 12 ? name.slice(0, 11) + "…" : name;
+}
+
+function drawArenaBackground(ctx: CanvasRenderingContext2D, turn: number, alive: number, total: number): void {
+  const background = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+  background.addColorStop(0, "#101a2b");
+  background.addColorStop(0.43, "#26364a");
+  background.addColorStop(1, "#101d25");
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+  const skyGlow = ctx.createRadialGradient(600, 250, 20, 600, 300, 620);
+  skyGlow.addColorStop(0, "rgba(105,146,178,.27)");
+  skyGlow.addColorStop(1, "rgba(15,24,38,0)");
+  ctx.fillStyle = skyGlow;
+  ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+  // Stadium stands: layered curved terraces and tiny crowd lights.
+  for (let row = 0; row < 7; row++) {
+    ctx.beginPath();
+    ctx.ellipse(600, 184 + row * 11, 558 - row * 8, 243 - row * 8, 0, Math.PI, Math.PI * 2);
+    ctx.strokeStyle = row % 2 === 0 ? "rgba(125,157,190,.22)" : "rgba(42,61,81,.8)";
+    ctx.lineWidth = 12;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 920; i++) {
+    const x = (i * 83 + (i % 7) * 13) % 1180 + 10;
+    const y = 25 + ((i * 47 + (i % 11) * 19) % 162);
+    const shade = i % 5 === 0 ? "rgba(233,197,125,.58)" : i % 3 === 0 ? "rgba(102,192,181,.48)" : "rgba(174,194,217,.31)";
+    ctx.fillStyle = shade;
+    ctx.fillRect(x, y, i % 4 === 0 ? 2.5 : 1.5, i % 4 === 0 ? 2.5 : 1.5);
+  }
+
+  // Floodlights.
+  for (const x of [88, 1112]) {
+    const glow = ctx.createRadialGradient(x, 120, 5, x, 120, 125);
+    glow.addColorStop(0, "rgba(219,235,255,.24)");
+    glow.addColorStop(1, "rgba(219,235,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 130, 0, 260, 260);
+    ctx.fillStyle = "#d6e3f2";
+    ctx.shadowColor = "#cce4ff";
+    ctx.shadowBlur = 18;
+    for (let light = -2; light <= 2; light++) {
+      ctx.beginPath();
+      ctx.arc(x + light * 8, 112 + Math.abs(light) * 3, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  // Stadium rim and arena floor.
+  ctx.beginPath();
+  ctx.ellipse(600, 432, 548, 250, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#121a25";
+  ctx.fill();
+  ctx.strokeStyle = "#7d8ea2";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(600, 425, 516, 226, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#314a42";
+  ctx.fill();
+  ctx.strokeStyle = "#87a99a";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 499, 211, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  const turf = ctx.createLinearGradient(0, 204, 0, 640);
+  turf.addColorStop(0, "#49795c");
+  turf.addColorStop(0.5, "#32664c");
+  turf.addColorStop(1, "#244a3b");
+  ctx.fillStyle = turf;
+  ctx.fillRect(90, 200, 1020, 445);
+
+  // Subtle turf lanes.
+  for (let stripe = 0; stripe < 12; stripe++) {
+    ctx.fillStyle = stripe % 2 === 0 ? "rgba(184,222,166,.035)" : "rgba(7,35,27,.045)";
+    ctx.fillRect(120 + stripe * 83, 205, 42, 430);
+  }
+  for (let i = 0; i < 520; i++) {
+    const x = (i * 137) % 1000 + 100;
+    const y = (i * 67) % 430 + 205;
+    ctx.fillStyle = i % 2 ? "rgba(214,238,185,.045)" : "rgba(8,37,26,.05)";
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Battle field markings.
+  ctx.strokeStyle = "rgba(226,242,222,.43)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 410, 160, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 170, 75, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(120, 420);
+  ctx.lineTo(1080, 420);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 38, 18, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const x of [238, 962]) {
+    ctx.beginPath();
+    ctx.ellipse(x, 420, 68, 42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 72, 370);
+    ctx.lineTo(x + 72, 370);
+    ctx.stroke();
+  }
+
+  // Glowing edge lines and corner markings.
+  ctx.strokeStyle = "rgba(189,231,190,.18)";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(600, 420, 485, 198, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Scoreboard overlay.
+  ctx.save();
+  ctx.fillStyle = "rgba(9,16,27,.8)";
+  ctx.strokeStyle = "rgba(153,178,203,.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(24, 18, 340, 62, 13);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#9ce7c9";
+  ctx.font = "800 11px Inter, system-ui, sans-serif";
+  ctx.fillText("ESTÁDIO ELEMENTAL", 42, 42);
+  ctx.fillStyle = "#e9f1f7";
+  ctx.font = "700 18px Inter, system-ui, sans-serif";
+  ctx.fillText("TODOS CONTRA TODOS", 42, 64);
+
+  ctx.fillStyle = "rgba(9,16,27,.8)";
+  ctx.strokeStyle = "rgba(153,178,203,.35)";
+  ctx.beginPath();
+  ctx.roundRect(1010, 18, 166, 62, 13);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#a9b9cb";
+  ctx.font = "700 9px Inter, system-ui, sans-serif";
+  ctx.fillText("RODADA", 1030, 42);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 21px Inter, system-ui, sans-serif";
+  ctx.fillText(String(turn).padStart(2, "0"), 1030, 66);
+  ctx.fillStyle = "#8fdfbb";
+  ctx.font = "700 9px Inter, system-ui, sans-serif";
+  ctx.fillText(alive + " / " + total + " VIVOS", 1080, 53);
+  ctx.restore();
+}
+
+function drawCreature(
+  ctx: CanvasRenderingContext2D,
+  fighter: Fighter,
+  point: { x: number; y: number },
+  offset: { x: number; y: number },
+  incomingCount: number,
+  winner: boolean,
+): void {
+  const element = ELEMENT_BY_ID[fighter.elementId];
+  const x = point.x + offset.x;
+  const y = point.y + offset.y;
+  const color = element.color;
+
+  ctx.save();
+  ctx.globalAlpha = fighter.alive ? 1 : 0.38;
+
+  // Ground shadow and elemental aura.
+  ctx.beginPath();
+  ctx.ellipse(x, y + 14, 17, 6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(5,13,18,.42)";
+  ctx.fill();
+
+  if (winner) {
+    ctx.beginPath();
+    ctx.arc(x, y, 26, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255,218,135,.85)";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#ffe3a0";
+    ctx.shadowBlur = 18;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // Original, simple creature silhouette with elemental coloring.
+  ctx.fillStyle = color;
+  ctx.strokeStyle = "#111923";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y - 8);
+  ctx.lineTo(x - 13, y - 19);
+  ctx.lineTo(x - 3, y - 14);
+  ctx.lineTo(x + 5, y - 14);
+  ctx.lineTo(x + 13, y - 19);
+  ctx.lineTo(x + 10, y - 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  const body = ctx.createRadialGradient(x - 4, y - 7, 2, x, y, 19);
+  body.addColorStop(0, "#fff2d7");
+  body.addColorStop(0.15, color);
+  body.addColorStop(1, "#18222d");
+  ctx.beginPath();
+  ctx.ellipse(x, y, 13, 15, 0, 0, Math.PI * 2);
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Tiny arms.
+  ctx.beginPath();
+  ctx.arc(x - 13, y + 3, 4, 0, Math.PI * 2);
+  ctx.arc(x + 13, y + 3, 4, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = "#17212b";
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Eyes and mouth.
+  ctx.fillStyle = "#f6fbff";
+  ctx.beginPath();
+  ctx.arc(x - 4.5, y - 2, 3.3, 0, Math.PI * 2);
+  ctx.arc(x + 4.5, y - 2, 3.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#14202c";
+  ctx.beginPath();
+  ctx.arc(x - 4, y - 1.5, 1.4, 0, Math.PI * 2);
+  ctx.arc(x + 5, y - 1.5, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#17212b";
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(x, y + 5, 3, .15, Math.PI - .15);
+  ctx.stroke();
+
+  // Element badge over the creature's head.
+  ctx.beginPath();
+  ctx.arc(x + 13, y - 14, 8.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#101925";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(element.symbol, x + 13, y - 14);
+
+  // Health bar, name tag and focus marker.
+  const barWidth = 31;
+  ctx.fillStyle = "rgba(6,13,21,.82)";
+  ctx.fillRect(x - barWidth / 2, y + 19, barWidth, 4);
+  ctx.fillStyle = fighter.hp > 50 ? "#79d6a5" : fighter.hp > 20 ? "#e9c36c" : "#ed777d";
+  ctx.fillRect(x - barWidth / 2, y + 19, barWidth * Math.max(0, fighter.hp) / 100, 4);
+
+  ctx.font = "700 8px Inter, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const label = fighterShortName(fighter.name);
+  const labelWidth = Math.max(38, ctx.measureText(label).width + 8);
+  ctx.fillStyle = "rgba(7,14,23,.76)";
+  ctx.beginPath();
+  ctx.roundRect(x - labelWidth / 2, y + 25, labelWidth, 12, 4);
+  ctx.fill();
+  ctx.fillStyle = fighter.alive ? "#ecf3f8" : "#9a9fab";
+  ctx.fillText(label, x, y + 27);
+
+  if (incomingCount > 1) {
+    ctx.beginPath();
+    ctx.arc(x - 16, y - 15, 9, 0, Math.PI * 2);
+    ctx.fillStyle = "#a53e55";
+    ctx.fill();
+    ctx.strokeStyle = "#ffc1c8";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "900 8px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillText("×" + incomingCount, x - 16, y - 15);
+  }
+
+  if (!fighter.alive) {
+    ctx.fillStyle = "rgba(9,13,20,.4)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 18, 21, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillStyle = "#e4e8ec";
+    ctx.textBaseline = "middle";
+    ctx.fillText("💀", x, y + 1);
+  }
+
+  ctx.restore();
+}
+
+function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: ElementalArenaCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = ARENA_WIDTH * pixelRatio;
+    canvas.height = ARENA_HEIGHT * pixelRatio;
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    const points = new Map<string, { x: number; y: number }>();
+    fighters.forEach((fighter, index) => points.set(fighter.id, arenaPoint(index, fighters.length)));
+    const attackByFighter = new Map<string, BattleAction>();
+    const incomingCounts = new Map<string, number>();
+    (actions ?? []).forEach((action) => {
+      attackByFighter.set(action.attackerId, action);
+      incomingCounts.set(action.targetId, (incomingCounts.get(action.targetId) ?? 0) + 1);
+    });
+
+    const startTime = performance.now();
+    let frame = 0;
+
+    const drawFrame = (now: number) => {
+      const progress = status === "running" && actions?.length
+        ? Math.min(1, Math.max(0, (now - startTime) / TURN_INTERVAL_MS))
+        : 1;
+      const eased = progress * progress * (3 - 2 * progress);
+
+      drawArenaBackground(
+        ctx,
+        turn,
+        fighters.filter((fighter) => fighter.alive).length,
+        fighters.length,
+      );
+
+      // Every living fighter gets an independent target. All attack trails are
+      // visible together so pile-ons and crossfire read as one chaotic wave.
+      (actions ?? []).forEach((action, index) => {
+        const source = points.get(action.attackerId);
+        const target = points.get(action.targetId);
+        const attacker = fighters.find((fighter) => fighter.id === action.attackerId);
+        if (!source || !target || !attacker) return;
+
+        const dx = target.x - source.x;
+        const dy = target.y - source.y;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const perpendicularX = -dy / distance;
+        const perpendicularY = dx / distance;
+        const bend = ((index % 5) - 2) * 10;
+        const controlX = (source.x + target.x) / 2 + perpendicularX * bend;
+        const controlY = (source.y + target.y) / 2 + perpendicularY * bend - 12;
+        const color = ELEMENT_BY_ID[attacker.elementId].color;
+
+        ctx.save();
+        ctx.globalAlpha = action.effectiveness === 0 ? 0.23 : 0.5;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = action.effectiveness > 1 ? 2.8 : 1.8;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = action.effectiveness > 1 ? 13 : 7;
+        ctx.beginPath();
+        ctx.moveTo(source.x, source.y);
+        ctx.quadraticCurveTo(controlX, controlY, target.x, target.y);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        const projectileT = Math.min(1, Math.max(0, eased * 1.28));
+        const inverseT = 1 - projectileT;
+        const projectileX = inverseT * inverseT * source.x + 2 * inverseT * projectileT * controlX + projectileT * projectileT * target.x;
+        const projectileY = inverseT * inverseT * source.y + 2 * inverseT * projectileT * controlY + projectileT * projectileT * target.y;
+        if (progress < 0.92) {
+          ctx.beginPath();
+          ctx.arc(projectileX, projectileY, action.effectiveness > 1 ? 5.5 : 4, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.95;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 15;
+          ctx.fill();
+        }
+        if (progress > 0.55 && progress < 1) {
+          const impactSize = 8 + Math.sin(progress * Math.PI * 5 + index) * 4;
+          ctx.beginPath();
+          ctx.arc(target.x, target.y, impactSize, 0, Math.PI * 2);
+          ctx.strokeStyle = action.effectiveness === 0 ? "#c6adf6" : color;
+          ctx.globalAlpha = (1 - progress) * 1.25;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+      // Draw each creature after projectiles; the attacker lunges toward its
+      // own target while hit targets shake from incoming attacks.
+      fighters.forEach((fighter) => {
+        const point = points.get(fighter.id);
+        if (!point) return;
+        const outgoing = attackByFighter.get(fighter.id);
+        const target = outgoing ? points.get(outgoing.targetId) : undefined;
+        let offsetX = 0;
+        let offsetY = 0;
+        if (target && status === "running" && progress < 1) {
+          const lunge = Math.sin(progress * Math.PI) * 0.35;
+          offsetX += (target.x - point.x) * lunge;
+          offsetY += (target.y - point.y) * lunge;
+        }
+        const incoming = incomingCounts.get(fighter.id) ?? 0;
+        if (incoming > 0 && status === "running" && progress > 0.48 && progress < 0.95) {
+          const shake = Math.sin(progress * 62 + point.x) * Math.min(5, incoming * 1.25) * (1 - progress * 0.35);
+          offsetX += shake;
+          offsetY += Math.cos(progress * 55 + point.y) * Math.min(3, incoming * .7);
+        }
+        drawCreature(
+          ctx,
+          fighter,
+          point,
+          { x: offsetX, y: offsetY },
+          incoming,
+          fighter.id === winnerId,
+        );
+      });
+
+      // Ambient arena sparks.
+      for (let i = 0; i < 24; i++) {
+        const phase = now / 900 + i * 1.7;
+        const x = 95 + ((i * 197 + phase * 7) % 1010);
+        const y = 190 + ((i * 61 + Math.sin(phase) * 10) % 440);
+        ctx.fillStyle = "rgba(226,244,222,.18)";
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      if (status === "running" && actions?.length && progress < 1) {
+        frame = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    frame = window.requestAnimationFrame(drawFrame);
+    return () => window.cancelAnimationFrame(frame);
+  }, [fighters, actions, status, turn, winnerId]);
+
+  return (
+    <div className="elemental-scene-shell">
+      <canvas
+        ref={canvasRef}
+        className="elemental-arena-canvas"
+        role="img"
+        aria-label="Arena de batalha elemental com os participantes, seus elementos e ataques simultâneos"
+      />
+      <div className="elemental-scene-footer">
+        <span><i className="scene-dot alive" /> Vivo</span>
+        <span><i className="scene-dot defeated" /> Derrotado</span>
+        <span>Emblema sobre a criatura = elemento</span>
+      </div>
+    </div>
+  );
+}
+
 export default function ElementalBattleGame({ participants }: Props) {
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [showRules, setShowRules] = useState(false);
@@ -496,45 +983,13 @@ export default function ElementalBattleGame({ participants }: Props) {
                 </div>
               )}
 
-              <div className="elemental-fighter-grid">
-                {battle.fighters.map((fighter) => {
-                  const element = ELEMENT_BY_ID[fighter.elementId];
-                  const attacking = Boolean(battle.action?.some((action) => action.attackerId === fighter.id)) && battle.status !== "assigning";
-                  const incomingHits = battle.action?.filter((action) => action.targetId === fighter.id).length ?? 0;
-                  const targeted = incomingHits > 0 && battle.status !== "assigning";
-                  const isWinner = battle.status === "finished" && fighter.id === battle.winnerId;
-                  const classes = [
-                    "elemental-fighter",
-                    !fighter.alive ? "is-defeated" : "",
-                    battle.status === "assigning" ? "is-assigning" : "",
-                    attacking ? "is-attacking" : "",
-                    targeted ? (battle.action?.filter((action) => action.targetId === fighter.id).every((action) => action.effectiveness === 0) ? "is-immune" : "is-hit") : "",
-                    incomingHits > 1 ? "is-piled-on" : "",
-                    attacking && targeted ? "is-brawling" : "",
-                    isWinner ? "is-winner" : "",
-                  ].filter(Boolean).join(" ");
-                  return (
-                    <article
-                      className={classes}
-                      key={fighter.id + "-" + (attacking || targeted ? battle.turn : 0)}
-                      title={fighter.name + " · " + element.name + " · " + fighter.hp + " HP"}
-                      style={{ borderColor: isWinner ? "#e8c878" : element.color + "88", ["--fighter-color"]: element.color } as CSSProperties}
-                    >
-                      <span className={"elemental-fighter-state-dot " + (fighter.alive ? "alive" : "defeated")} />
-                      <div className="elemental-fighter-avatar-wrap">
-                        <span className="elemental-fighter-avatar">{fighter.alive ? "👾" : "💀"}</span>
-                        <span className="elemental-fighter-element-badge" aria-label={element.name} title={element.name}>{element.symbol}</span>
-                        {incomingHits > 1 && <span className="elemental-hit-count" title={incomingHits + " ataques recebidos"}>×{incomingHits}</span>}
-                      </div>
-                      <strong className="elemental-fighter-name">{fighter.name}</strong>
-                      <span className="elemental-fighter-element">{element.name}</span>
-                      <div className="elemental-hp-track"><i style={{ width: fighter.hp + "%", background: element.color }} /></div>
-                      <span className="elemental-fighter-hp">{formatDamage(fighter.hp)} HP</span>
-                      {isWinner && <span className="elemental-winner-tag"><Trophy size={10} /> CAMPEÃO</span>}
-                    </article>
-                  );
-                })}
-              </div>
+              <ElementalArenaCanvas
+                fighters={battle.fighters}
+                actions={battle.action}
+                status={battle.status}
+                turn={battle.turn}
+                winnerId={battle.winnerId}
+              />
             </section>
 
             <aside className="panel elemental-log-panel">
