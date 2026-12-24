@@ -219,7 +219,7 @@ export default function App() {
     [data.participants, data.settings.subsOnly, round, excludedThisRound],
   );
   const drawEligible = useMemo(
-    () => [...(twitchConnected ? eligible : []), ...testParticipants],
+    () => [...(twitchConnected ? eligible : []), ...testParticipants.filter((person) => !data.settings.subsOnly || person.isSub)],
     [eligible, testParticipants, twitchConnected],
   );
   const gameParticipants = useMemo(
@@ -331,7 +331,9 @@ export default function App() {
         !excluded.includes(person.id) &&
         (!data.settings.subsOnly || person.isSub),
       ) : []),
-      ...testParticipants.filter((person) => !excluded.includes(person.id)),
+      ...testParticipants.filter((person) =>
+        !excluded.includes(person.id) && (!data.settings.subsOnly || person.isSub),
+      ),
     ];
     if (pool.length === 0) {
       setToast("Não há mais participantes elegíveis neste sorteio.");
