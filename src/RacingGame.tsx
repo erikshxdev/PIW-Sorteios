@@ -49,7 +49,7 @@ interface RaceRun {
 }
 
 const WIDTH = 1400;
-const HEIGHT = 850;
+const HEIGHT = 900;
 const TRACK_WAYPOINTS = [
   [545, 126], [710, 112], [875, 145], [1038, 122], [1190, 175],
   [1300, 285], [1285, 385], [1205, 432], [1130, 395], [1055, 425],
@@ -80,8 +80,8 @@ const TRACK_SAMPLES: TrackSample[] = (() => {
       const interpolate = (a: number, b: number, cc: number, d: number) =>
         0.5 * ((2 * b) + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t2 + (-a + 3 * b - 3 * cc + d) * t3);
       points.push({
-        x: interpolate(p0[0], p1[0], p2[0], p3[0]),
-        y: interpolate(p0[1], p1[1], p2[1], p3[1]),
+        x: (interpolate(p0[0], p1[0], p2[0], p3[0]) - 165) * 0.86 + 200,
+        y: (interpolate(p0[1], p1[1], p2[1], p3[1]) - 112) * 0.77 + 170,
       });
     }
   }
@@ -258,7 +258,7 @@ function drawStadium(ctx: CanvasRenderingContext2D) {
   const crowd = ["#e5b65c", "#e36b5f", "#79c4a3", "#80a6d8", "#d1b0df"];
   const stands = [
     { x: 420, y: 15, w: 590, h: 52 },
-    { x: 410, y: 783, w: 600, h: 52 },
+    { x: 410, y: 832, w: 600, h: 52 },
   ];
   stands.forEach((stand, standIndex) => {
     roundedRect(ctx, stand.x, stand.y, stand.w, stand.h, 11);
