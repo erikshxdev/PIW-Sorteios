@@ -49,7 +49,7 @@ Cada sorteio registra um snapshot do prêmio configurado. Alterar as configuraç
 - Peso x2 significa duas chances relativas para aquela conta, mas a pessoa aparece apenas uma vez na lista.
 - Pode-se configurar um sorteio exclusivo para SUBs.
 - O status SUB é observado pelas badges recebidas nas mensagens EventSub; o código verifica `subscriber` e `founder`.
-- A lista começa vazia. Não existem nomes fictícios nem ganhadores pré-carregados.
+- A lista real começa vazia. Players fictícios existem somente no modo de teste e nunca são gravados no roster real. Não existem ganhadores pré-carregados.
 - Adição manual continua disponível. Se uma conta manual entrar depois pelo chat usando o mesmo nome de exibição, o app tenta associá-la ao ID Twitch. Antes dessa associação, a inscrição manual não tem ID Twitch para confirmação automática.
 - Limpar a lista remove inscrições atuais, não o histórico. Remover individualmente uma pessoa também não deve apagar seu histórico.
 
@@ -221,15 +221,17 @@ Cada resultado deve guardar número do sorteio, ID Twitch, nome, condição SUB,
 
 ---
 
-## PIW Grand Prix e modo de teste global
+## Modo de teste global
 
-Na tela inicial de Sorteio, o modo **Players de teste** pode ser ligado para gerar de 2 a 200 participantes fictícios (50 por padrão). A configuração é salva no navegador e os mesmos participantes são usados pela roleta, Batalha Elemental e PIW Grand Prix, sem serem inseridos no roster real persistido da Twitch. Um em cada cinco participantes recebe a marca SUB para testar multiplicadores e sorteios exclusivos. Se um fictício ganhar a roleta, o resultado pode ser encerrado sem confirmação e não é gravado no histórico.
+Na tela inicial de Sorteio, o painel **Players de teste** pode ser ativado para gerar de 2 a 200 participantes fictícios (50 por padrão). A quantidade e a ativação ficam salvas no navegador. Os mesmos players são utilizados na roleta e na **Batalha Elemental**, sem serem inseridos no roster real da Twitch. Um em cada cinco recebe a marca SUB para testar multiplicadores e sorteios exclusivos.
 
-O **PIW Grand Prix** é uma corrida arcade com duração padrão de 1 minuto e opções até 4 minutos. O vencedor é definido aleatoriamente no início e não é revelado antes da bandeirada. O circuito técnico é desenhado em Canvas vetorial por pontos de controle e curvas spline, com chicanes, curvas em S e hairpins. O canvas usa backing store ajustado ao devicePixelRatio para preservar nitidez.
+Os players fictícios podem ser usados sem conexão Twitch; quando a Twitch está conectada, podem participar junto dos usuários reais. Se um fictício ganhar a roleta, a simulação pode ser encerrada sem confirmação de chat e sem salvar prêmio, bloqueio, histórico ou avançar o número do sorteio. Os resultados de participantes reais continuam seguindo a confirmação normal da Twitch.
 
-A contagem regressiva e a duração da prova usam timestamps absolutos (`Date.now`) em vez de acumular deltas de `setInterval`; isso evita perder tempo ou ficar preso na contagem quando o navegador atrasa uma atualização. Pausar/continuar compensa o tempo pausado.
+## Ideia futura — PIW Grand Prix (pausada)
 
-Todos os karts recebem etiquetas com o nome do participante e uma linha-guia até o veículo. O posicionador tenta distribuir etiquetas sem sobreposição. Um painel Top 10 é recalculado a cada atualização da corrida e mostra mudanças de posição ao vivo. Eventos como óleo, barreiras, saída da pista, capotagem e explosão são visuais e não alteram o vencedor sorteado. Ao terminar, o campeão é exibido e o ranking completo aparece após clicar em OK.
+O PIW Grand Prix foi colocado em pausa e removido da interface por enquanto. A ideia original é uma corrida arcade em circuito, com duração padrão de 1 minuto, opções de 2, 3 ou 4 minutos, vencedor escolhido aleatoriamente antes da largada, disputa visual de posições, obstáculos e acidentes cartunescos, além de revelação do ranking completo após a chegada.
+
+A implementação que já foi desenvolvida foi preservada nos arquivos `src/RacingGame.tsx` e `src/RacingGame.css`, mas não é importada nem exibida pelo aplicativo. O único minijogo disponível na aba **Jogos** é a Batalha Elemental. A retomada do Grand Prix deve ocorrer somente quando o proprietário decidir voltar a trabalhar nessa ideia.
 
 ## 9. Arquitetura e armazenamento
 
@@ -275,7 +277,8 @@ O Vite está configurado para servir em `http://localhost:5173/`. O Redirect URL
 Atualizar a cópia local:
 
 ```powershell
-git pull origin main
+git switch feature/elemental-battle-testing
+git pull origin feature/elemental-battle-testing
 npm install
 npm run build
 npm run dev
@@ -288,8 +291,7 @@ npm run dev
 - `src/App.tsx`: interface, regras de sorteio, entradas e confirmação.
 - `src/twitch.ts`: extração de canal, OAuth PKCE, validação, lookup Helix e EventSub.
 - `src/ElementalBattleGame.tsx`: lógica e apresentação da Batalha Elemental.
-- `src/RacingGame.tsx`: lógica, simulação e pista vetorial do PIW Grand Prix.
-- `src/RacingGame.css`: estilos responsivos do PIW Grand Prix.
+- `src/RacingGame.tsx` e `src/RacingGame.css`: implementação preservada do PIW Grand Prix, pausada e fora da interface.
 - `src/styles.css`: layout global, modo de teste e seletor dos jogos.
 - `src/main.tsx`: inicialização React.
 - `src/vite-env.d.ts`: tipos Vite.
@@ -298,6 +300,10 @@ npm run dev
 - `DOCUMENTACAO_DO_PROJETO.md`: este documento de continuidade.
 
 ---
+
+## Política de publicação
+
+Deploys automáticos da Vercel estão desativados nas branches `main` e `feature/elemental-battle-testing`. Commits e builds de CI podem continuar normalmente, mas não devem criar Preview nem Production na Vercel. Uma publicação manual só pode ser iniciada mediante autorização explícita do proprietário.
 
 ## Publicação na Vercel
 
