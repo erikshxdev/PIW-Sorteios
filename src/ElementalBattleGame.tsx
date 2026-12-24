@@ -490,12 +490,13 @@ export default function ElementalBattleGame({ participants }: Props) {
                   <span><strong>{battle.fighters.length - aliveCount}</strong> derrotados</span>
                   <span><strong>{battle.attacks.toLocaleString("pt-BR")}</strong> ataques</span>
                   <span><strong>{battle.turn}</strong> rodadas</span>
+                  <span><strong>{formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}</strong> tempo</span>
                   <span><strong>{battle.durationMinutes} min</strong> alvo</span>
                 </div>
               </div>
 
               {battle.action && battle.status !== "assigning" && (
-                <div className={"elemental-last-action " + (battle.action.effectiveness === 0 ? "immune" : battle.action.effectiveness > 1 ? "effective" : battle.action.effectiveness < 1 ? "resisted" : "")}>
+                <div className={"elemental-last-action " + (battle.action.every((action) => action.effectiveness === 0) ? "immune" : battle.action.some((action) => action.effectiveness > 1) ? "effective" : "")}>
                   <Zap size={15} />
                   <span>{battle.actionSummary}</span>
                   <strong>{battle.action.length} simultâneos</strong>
@@ -528,7 +529,7 @@ export default function ElementalBattleGame({ participants }: Props) {
                     >
                       <span className={"elemental-fighter-state-dot " + (fighter.alive ? "alive" : "defeated")} />
                       <div className="elemental-fighter-avatar-wrap">
-                        <span className="elemental-fighter-avatar">{fighter.alive ? "🧑" : "💀"}</span>
+                        <span className="elemental-fighter-avatar">{fighter.alive ? "👾" : "💀"}</span>
                         <span className="elemental-fighter-element-badge" aria-label={element.name} title={element.name}>{element.symbol}</span>
                         {incomingHits > 1 && <span className="elemental-hit-count" title={incomingHits + " ataques recebidos"}>×{incomingHits}</span>}
                       </div>
