@@ -57,11 +57,14 @@ Os players fictícios não são gravados na lista real da Twitch. Com a Twitch d
 
 ## Jogos — PIW Grand Prix
 
-O segundo minijogo é uma corrida arcade em circuito oval, com pista e karts desenhados diretamente em Canvas vetorial e renderização em alta densidade para evitar imagens ampliadas e borradas.
+O segundo minijogo é uma corrida arcade em um circuito técnico maior, com chicanes, curvas em S e hairpins. A pista e os karts são desenhados diretamente em Canvas vetorial e renderizados em alta densidade para evitar imagens ampliadas e borradas.
 - Usa os mesmos participantes reais da Twitch e os players fictícios do modo de teste.
 - Duração padrão de 1 minuto; opções de 2, 3 e 4 minutos.
 - O vencedor é escolhido aleatoriamente antes da largada, mas não é revelado durante a corrida.
 - A simulação cria disputa de posições e uma arrancada final do vencedor sorteado.
+- A contagem regressiva usa relógio absoluto para não travar caso o navegador atrase uma atualização.
+- Os nomes dos participantes aparecem sobre os karts com linhas-guia; o posicionamento tenta evitar sobreposição mesmo com muitos corredores.
+- O painel Top 10 é atualizado em tempo real, incluindo durante a contagem e na chegada.
 - Obstáculos fixos incluem cones, óleo, pneus e casca de banana. Eventos aleatórios podem gerar derrapagens, colisões, saída da pista, capotagens e explosões cartunescas.
 - Todos os participantes recebem posição no ranking; não há eliminação.
 - Ao cruzar a bandeirada, aparece o vencedor. Ao clicar em **OK**, o ranking completo é revelado.
