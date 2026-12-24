@@ -936,11 +936,11 @@ export default function App() {
             )) : <p className="empty-inline">Ainda não há ganhadores.</p>}
           </section>
         </main>
-      ) : (
-        <main className="page games-page">
-          <ElementalBattleGame participants={gameParticipants} />
-        </main>
-      )}
+      ) : null}
+
+      <main className="page games-page" hidden={view !== "games"} aria-hidden={view !== "games"}>
+        <ElementalBattleGame participants={gameParticipants} />
+      </main>
 
       {stage !== "idle" && (
         <div className="modal-backdrop">
