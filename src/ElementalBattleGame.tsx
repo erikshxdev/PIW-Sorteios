@@ -410,7 +410,7 @@ function randomArenaPosition(occupied: ArenaPosition[]): ArenaPosition {
       x: 175 + Math.random() * 850,
       y: 275 + Math.random() * 285,
     };
-    if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 40)) {
+    if (occupied.every((position) => Math.hypot(position.x - candidate.x, position.y - candidate.y) > 46)) {
       return candidate;
     }
   }
@@ -633,17 +633,20 @@ function drawCreature(
     const sourceY = Math.floor(spriteIndex / 6) * SPRITE_CELL_SIZE;
     ctx.shadowColor = primary.color;
     ctx.shadowBlur = winner ? 13 : 7;
+    const previousSmoothing = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
     ctx.drawImage(
       spriteAtlas,
       sourceX,
       sourceY,
       SPRITE_CELL_SIZE,
       SPRITE_CELL_SIZE,
-      x - 27,
-      y - 37,
-      54,
-      54,
+      x - 24,
+      y - 34,
+      48,
+      48,
     );
+    ctx.imageSmoothingEnabled = previousSmoothing;
     ctx.shadowBlur = 0;
   } else {
     // Small fallback while the sprite atlas is loading.
