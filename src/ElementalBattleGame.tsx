@@ -36,16 +36,19 @@ interface BattleAction {
   attackerId: string;
   targetId: string;
   effectiveness: number;
+  damage: number;
 }
 
 interface BattleState {
   status: "assigning" | "running" | "paused" | "finished";
   fighters: Fighter[];
   turn: number;
+  attacks: number;
   durationMinutes: number;
   baseDamage: number;
+  actionSummary: string;
   log: BattleLogEntry[];
-  action: BattleAction | null;
+  action: BattleAction[] | null;
   winnerId: string | null;
 }
 
@@ -106,11 +109,23 @@ function appendLog(log: BattleLogEntry[], entry: BattleLogEntry): BattleLogEntry
   return [...log, entry].slice(-14);
 }
 
-function calculateBaseDamage(participantCount: number, durationMinutes: number): number {
-  const targetHealthPool = Math.max(100, (participantCount - 1) * 100);
-  const plannedActions = Math.max(1, durationMinutes * 60_000 / TURN_INTERVAL_MS);
-  // A modest safety margin accounts for resisted attacks, immunities and overkill.
-  return Math.max(1, Math.round((targetHealthPool / plannedActions) * 1.5 * 10) / 10);
+function averageTypeEffectiveness(): number {
+  const values = ELEMENTS.flatMap((attacker) =>
+    ELEMENTS.map((target) => effectiveness(attacker.id, target.id)),
+  );
+  return values.reduce((total, value) => total + value, 0) / values.length;
+}
+
+function calculateBaseDamage(durationMinutes: number): number {
+  const plannedRounds = Math.max(1, durationMinutes * 60_000 / TURN_INTERVAL_MS);
+  // Everyone attacks once per wave. The expected incoming hits per fighter are
+  // close to one per wave; the margin compensates for immunities and overkill.
+  const expectedEffectiveness = averageTypeEffectiveness();
+  return Math.max(0.01, Math.round((100 / (plannedRounds * expectedEffectiveness)) * 1.25 * 1000) / 1000);
+}
+
+function formatDamage(value: number): string {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(value);
 }
 
 function formatBattleTime(seconds: number): string {
@@ -131,52 +146,112 @@ function resolveTurn(current: BattleState): BattleState {
       status: "finished",
       winnerId: winner?.id ?? null,
       action: null,
+      actionSummary: winner ? winner.name + " é o último sobrevivente!" : current.actionSummary,
       log: winner
         ? appendLog(current.log, { id: current.turn + 1, text: winner.name + " é o último sobrevivente!", kind: "victory" })
         : current.log,
     };
   }
 
-  const attacker = alive[randomInt(0, alive.length - 1)];
-  const possibleTargets = alive.filter((fighter) => fighter.id !== attacker.id);
-  const target = possibleTargets[randomInt(0, possibleTargets.length - 1)];
-  const power = effectiveness(attacker.elementId, target.elementId);
-  const attackerElement = ELEMENT_BY_ID[attacker.elementId];
-  const targetElement = ELEMENT_BY_ID[target.elementId];
-  const nextTurn = current.turn + 1;
-
-  if (power === 0) {
-    const message = attacker.name + " (" + attackerElement.name + ") atacou " + target.name + ", mas " + targetElement.name + " é imune!";
+  // Free-for-all: every living fighter chooses a target independently in the
+  // same wave. Targets are selected with replacement, so 5+ fighters may hit
+  // the same target. A fighter can attack and be attacked in the same wave.
+  const actions: BattleAction[] = alive.map((attacker) => {
+    const possibleTargets = alive.filter((fighter) => fighter.id !== attacker.id);
+    const target = possibleTargets[randomInt(0, possibleTargets.length - 1)];
+    const power = effectiveness(attacker.elementId, target.elementId);
+    const targetCountFactor = (alive.length - 1) / alive.length;
+    const damageVariation = 0.82 + Math.random() * 0.36;
+    const baseDamage = current.baseDamage * targetCountFactor * damageVariation;
     return {
-      ...current,
-      turn: nextTurn,
-      action: { attackerId: attacker.id, targetId: target.id, effectiveness: power },
-      log: appendLog(current.log, { id: nextTurn, text: message, kind: "immune" }),
+      attackerId: attacker.id,
+      targetId: target.id,
+      effectiveness: power,
+      damage: power === 0 ? 0 : Math.round(baseDamage * power * 100) / 100,
     };
-  }
+  });
 
-  const damageVariation = 0.82 + Math.random() * 0.36;
-  const baseDamage = Math.max(1, Math.round(current.baseDamage * damageVariation));
-  const damage = Math.max(1, Math.round(baseDamage * power));
-  const updatedFighters = current.fighters.map((fighter) => {
-    if (fighter.id !== target.id) return fighter;
-    const hp = Math.max(0, fighter.hp - damage);
+  const incomingDamage = new Map<string, number>();
+  const incomingCounts = new Map<string, number>();
+  actions.forEach((action) => {
+    incomingCounts.set(action.targetId, (incomingCounts.get(action.targetId) ?? 0) + 1);
+    if (action.damage > 0) {
+      incomingDamage.set(action.targetId, (incomingDamage.get(action.targetId) ?? 0) + action.damage);
+    }
+  });
+
+  // Resolve all damage together. Someone who is defeated in this wave still
+  // completes the attack they already selected for this same wave.
+  let updatedFighters = current.fighters.map((fighter) => {
+    if (!fighter.alive) return fighter;
+    const totalDamage = incomingDamage.get(fighter.id) ?? 0;
+    const hp = Math.max(0, Math.round((fighter.hp - totalDamage) * 100) / 100);
     return { ...fighter, hp, alive: hp > 0 };
   });
-  const defeated = updatedFighters.find((fighter) => fighter.id === target.id);
-  const survivors = updatedFighters.filter((fighter) => fighter.alive);
-  const isDefeated = !defeated?.alive;
-  const message = power > 1
-    ? attacker.name + " (" + attackerElement.name + ") acertou " + target.name + " com um golpe super efetivo! -" + damage + " HP."
-    : power < 1
-      ? attacker.name + " (" + attackerElement.name + ") atingiu " + target.name + ", mas o golpe foi resistido. -" + damage + " HP."
-      : attacker.name + " (" + attackerElement.name + ") atacou " + target.name + ". -" + damage + " HP.";
 
-  const nextLog = appendLog(current.log, {
-    id: nextTurn,
-    text: isDefeated ? message + " " + target.name + " foi derrotado!" : message,
-    kind: isDefeated ? "defeat" : power > 1 ? "effective" : power < 1 ? "resisted" : "normal",
+  let survivors = updatedFighters.filter((fighter) => fighter.alive);
+  const nextTurn = current.turn + 1;
+  const defeatedThisWave = alive.filter((fighter) =>
+    !updatedFighters.some((updated) => updated.id === fighter.id && updated.alive),
+  );
+
+  // A simultaneous final knockout must still produce exactly one champion.
+  // In this rare tie, one of the last combatants survives by a random clutch.
+  let tieBreakWinner: Fighter | null = null;
+  if (survivors.length === 0) {
+    const lastStandId = alive[randomInt(0, alive.length - 1)].id;
+    updatedFighters = updatedFighters.map((fighter) =>
+      fighter.id === lastStandId ? { ...fighter, hp: 1, alive: true } : fighter,
+    );
+    tieBreakWinner = updatedFighters.find((fighter) => fighter.id === lastStandId) ?? null;
+    survivors = tieBreakWinner ? [tieBreakWinner] : [];
+  }
+
+  const actionLogs: BattleLogEntry[] = actions.slice(-12).map((action, index) => {
+    const attacker = alive.find((fighter) => fighter.id === action.attackerId);
+    const target = alive.find((fighter) => fighter.id === action.targetId);
+    if (!attacker || !target) {
+      return { id: nextTurn * 100 + index, text: "Um ataque foi realizado.", kind: "normal" };
+    }
+    const attackerElement = ELEMENT_BY_ID[attacker.elementId];
+    const targetElement = ELEMENT_BY_ID[target.elementId];
+    const kind = action.effectiveness === 0
+      ? "immune"
+      : action.effectiveness > 1
+        ? "effective"
+        : action.effectiveness < 1
+          ? "resisted"
+          : "normal";
+    const text = action.effectiveness === 0
+      ? attacker.name + " (" + attackerElement.name + ") atacou " + target.name + ", mas " + targetElement.name + " é imune!"
+      : attacker.name + " → " + target.name + ": -" + formatDamage(action.damage) + " HP" +
+        (action.effectiveness > 1 ? " (super efetivo)" : action.effectiveness < 1 ? " (resistido)" : "");
+    return { id: nextTurn * 100 + index, text, kind };
   });
+
+  const focusTargets = [...incomingCounts.entries()]
+    .filter(([, count]) => count >= 2)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([id, count]) => {
+      const target = alive.find((fighter) => fighter.id === id);
+      return target ? target.name + " recebeu " + count + " ataques" : "";
+    })
+    .filter(Boolean);
+  const immuneCount = actions.filter((action) => action.effectiveness === 0).length;
+  const summaryParts = [actions.length + " ataques simultâneos"];
+  if (focusTargets.length) summaryParts.push("Concentrado: " + focusTargets.join("; "));
+  if (immuneCount) summaryParts.push(immuneCount + " ataque(s) bloqueado(s) por imunidade");
+  if (defeatedThisWave.length) summaryParts.push(defeatedThisWave.length + " eliminado(s)");
+  if (tieBreakWinner) summaryParts.push(tieBreakWinner.name + " sobreviveu ao nocaute simultâneo!");
+  const actionSummary = summaryParts.join(" · ");
+
+  const roundSummary: BattleLogEntry = {
+    id: nextTurn * 100 + 99,
+    text: "Rodada " + nextTurn + ": " + actionSummary + ".",
+    kind: tieBreakWinner ? "victory" : defeatedThisWave.length ? "defeat" : "normal",
+  };
+  const nextLog = [...current.log, ...actionLogs, roundSummary].slice(-14);
 
   if (survivors.length === 1) {
     const winner = survivors[0];
@@ -184,11 +259,13 @@ function resolveTurn(current: BattleState): BattleState {
       ...current,
       fighters: updatedFighters,
       turn: nextTurn,
+      attacks: current.attacks + actions.length,
       status: "finished",
       winnerId: winner.id,
-      action: { attackerId: attacker.id, targetId: target.id, effectiveness: power },
+      action: actions,
+      actionSummary,
       log: appendLog(nextLog, {
-        id: nextTurn + 100000,
+        id: nextTurn * 100 + 100,
         text: winner.name + " venceu a batalha e ficou como único sobrevivente!",
         kind: "victory",
       }),
@@ -199,7 +276,9 @@ function resolveTurn(current: BattleState): BattleState {
     ...current,
     fighters: updatedFighters,
     turn: nextTurn,
-    action: { attackerId: attacker.id, targetId: target.id, effectiveness: power },
+    attacks: current.attacks + actions.length,
+    action: actions,
+    actionSummary,
     log: nextLog,
   };
 }
@@ -271,8 +350,10 @@ export default function ElementalBattleGame({ participants }: Props) {
       status: "assigning",
       fighters,
       turn: 0,
+      attacks: 0,
       durationMinutes: selectedDuration,
       baseDamage,
+      actionSummary: "Preparando ataques simultâneos...",
       log: [{
         id: -1,
         text: "Os " + fighters.length + " combatentes receberam elementos aleatórios. Duração escolhida: " + selectedDuration + " minuto(s). Dano base: " + baseDamage + " HP por ataque.",
@@ -390,7 +471,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <div>
                 <span className="eyebrow">ÚLTIMO SOBREVIVENTE</span>
                 <h2>{winner.name} venceu!</h2>
-                <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.turn} ataques e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
+                <p>{ELEMENT_BY_ID[winner.elementId].name} foi o elemento campeão após {battle.attacks.toLocaleString("pt-BR")} ataques simultâneos e {formatBattleTime(battle.turn * TURN_INTERVAL_MS / 1000)}. Duração escolhida: {battle.durationMinutes} min.</p>
               </div>
               <Trophy className="elemental-champion-trophy" size={31} />
             </section>
@@ -406,7 +487,8 @@ export default function ElementalBattleGame({ participants }: Props) {
                 <div className="elemental-live-stats">
                   <span><strong>{aliveCount}</strong> vivos</span>
                   <span><strong>{battle.fighters.length - aliveCount}</strong> derrotados</span>
-                  <span><strong>{battle.turn}</strong> ataques</span>
+                  <span><strong>{battle.attacks.toLocaleString("pt-BR")}</strong> ataques</span>
+                  <span><strong>{battle.turn}</strong> rodadas</span>
                   <span><strong>{battle.durationMinutes} min</strong> alvo</span>
                 </div>
               </div>
@@ -414,28 +496,26 @@ export default function ElementalBattleGame({ participants }: Props) {
               {battle.action && battle.status !== "assigning" && (
                 <div className={"elemental-last-action " + (battle.action.effectiveness === 0 ? "immune" : battle.action.effectiveness > 1 ? "effective" : battle.action.effectiveness < 1 ? "resisted" : "")}>
                   <Zap size={15} />
-                  <span>
-                    {battle.fighters.find((fighter) => fighter.id === battle.action?.attackerId)?.name}
-                    {" → "}
-                    {battle.fighters.find((fighter) => fighter.id === battle.action?.targetId)?.name}
-                  </span>
-                  <strong>{typeEffectLabel(battle.action.effectiveness)}</strong>
-                  {battle.action.effectiveness > 0 && <small>{battle.action.effectiveness}×</small>}
+                  <span>{battle.actionSummary}</span>
+                  <strong>{battle.action.length} simultâneos</strong>
                 </div>
               )}
 
               <div className="elemental-fighter-grid">
                 {battle.fighters.map((fighter) => {
                   const element = ELEMENT_BY_ID[fighter.elementId];
-                  const attacking = battle.action?.attackerId === fighter.id && battle.status !== "assigning";
-                  const targeted = battle.action?.targetId === fighter.id && battle.status !== "assigning";
+                  const attacking = Boolean(battle.action?.some((action) => action.attackerId === fighter.id)) && battle.status !== "assigning";
+                  const incomingHits = battle.action?.filter((action) => action.targetId === fighter.id).length ?? 0;
+                  const targeted = incomingHits > 0 && battle.status !== "assigning";
                   const isWinner = battle.status === "finished" && fighter.id === battle.winnerId;
                   const classes = [
                     "elemental-fighter",
                     !fighter.alive ? "is-defeated" : "",
                     battle.status === "assigning" ? "is-assigning" : "",
                     attacking ? "is-attacking" : "",
-                    targeted ? (battle.action?.effectiveness === 0 ? "is-immune" : "is-hit") : "",
+                    targeted ? (battle.action?.filter((action) => action.targetId === fighter.id).every((action) => action.effectiveness === 0) ? "is-immune" : "is-hit") : "",
+                    incomingHits > 1 ? "is-piled-on" : "",
+                    attacking && targeted ? "is-brawling" : "",
                     isWinner ? "is-winner" : "",
                   ].filter(Boolean).join(" ");
                   return (
@@ -449,11 +529,12 @@ export default function ElementalBattleGame({ participants }: Props) {
                       <div className="elemental-fighter-avatar-wrap">
                         <span className="elemental-fighter-avatar">{fighter.alive ? "🧑" : "💀"}</span>
                         <span className="elemental-fighter-element-badge" aria-label={element.name} title={element.name}>{element.symbol}</span>
+                        {incomingHits > 1 && <span className="elemental-hit-count" title={incomingHits + " ataques recebidos"}>×{incomingHits}</span>}
                       </div>
                       <strong className="elemental-fighter-name">{fighter.name}</strong>
                       <span className="elemental-fighter-element">{element.name}</span>
                       <div className="elemental-hp-track"><i style={{ width: fighter.hp + "%", background: element.color }} /></div>
-                      <span className="elemental-fighter-hp">{fighter.hp} HP</span>
+                      <span className="elemental-fighter-hp">{formatDamage(fighter.hp)} HP</span>
                       {isWinner && <span className="elemental-winner-tag"><Trophy size={10} /> CAMPEÃO</span>}
                     </article>
                   );
@@ -500,7 +581,7 @@ export default function ElementalBattleGame({ participants }: Props) {
               <span><strong>0,5×</strong> Resistido</span>
               <span><strong>0×</strong> Imune: não recebe dano</span>
             </div>
-            <p>O atacante e o alvo são escolhidos aleatoriamente a cada ação. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque; os demais confrontos seguem a tabela elemental.</p>
+            <p>Todos os combatentes vivos escolhem um alvo aleatório ao mesmo tempo em cada rodada. Os alvos podem se repetir: 5 ou mais jogadores podem atacar a mesma pessoa, e quem ataca também pode ser atacado nessa rodada. Cada combatente começa com 100 HP. Elementos repetidos são permitidos. A imunidade bloqueia completamente o dano daquele tipo de ataque.</p>
             <p className="elemental-immunity-note">Imunidades nesta versão: Terra não recebe dano de Elétrico; Sombrio não recebe dano de Psíquico; Voador não recebe dano de Terra; Aço não recebe dano de Veneno.</p>
           </div>
         )}
