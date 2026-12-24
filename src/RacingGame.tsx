@@ -861,6 +861,11 @@ export default function RacingGame({ participants, chatConnected }: Props) {
         }
 
         if (elapsedMs >= current.durationMs) {
+          const finishBase = Math.max(0, ...racers.map((racer) => racer.progress));
+          racers = racers.map((racer) => ({
+            ...racer,
+            progress: finishBase + (current.racers.length - racer.finalPosition) * 0.0012,
+          }));
           const champion = racers.find((racer) => racer.id === current.winnerId);
           eventText = (champion?.name ?? "O vencedor") + " cruzou a linha de chegada em 1º lugar!";
           return {
