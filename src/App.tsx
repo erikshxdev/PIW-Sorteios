@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Award, CalendarDays, Check, ChevronRight, Clock3, Crown, Dices,
-  Gift, History, Plus, Search, Star, Trash2, Trophy, Users, Wallet, X,
+  Gift, History, Plus, Search, Star, Swords, Trash2, Trophy, Users, Wallet, X,
 } from "lucide-react";
 import {
   beginTwitchAuthorization,
@@ -14,9 +14,10 @@ import {
   type TwitchAuthSession,
   type TwitchChatMessage,
 } from "./twitch";
+import ElementalBattleGame from "./ElementalBattleGame";
 
 type PrizeType = "KK" | "DD" | "POKEMON" | "ITEM";
-type View = "draw" | "history";
+type View = "draw" | "history" | "games";
 type ResultStage = "idle" | "drawing" | "waiting" | "expired";
 
 interface Participant {
@@ -197,6 +198,12 @@ export default function App() {
       (!data.settings.subsOnly || person.isSub),
     ),
     [data.participants, data.settings.subsOnly, round, excludedThisRound],
+  );
+  const gameParticipants = useMemo(
+    () => data.participants
+      .filter((person) => !blocked(person, round))
+      .map((person) => ({ id: person.id, name: person.name })),
+    [data.participants, round],
   );
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -693,6 +700,7 @@ export default function App() {
         <nav className="main-nav">
           <button className={view === "draw" ? "nav-link active" : "nav-link"} onClick={() => setView("draw")} type="button"><Dices size={15} /> Sorteio</button>
           <button className={view === "history" ? "nav-link active" : "nav-link"} onClick={() => setView("history")} type="button"><History size={15} /> Histórico</button>
+          <button className={view === "games" ? "nav-link active" : "nav-link"} onClick={() => setView("games")} type="button"><Swords size={15} /> Jogos</button>
         </nav>
 
       </header>
@@ -876,7 +884,7 @@ export default function App() {
             </section>
           )}
         </main>
-      ) : (
+      ) : view === "history" ? (
         <main className="page history-page">
           <section className="page-heading">
             <div><span className="eyebrow">RESULTADOS SALVOS</span><h1>Histórico</h1><p>Consulte os sorteios por dia ou veja o acumulado geral.</p></div>
@@ -927,6 +935,10 @@ export default function App() {
               </div>
             )) : <p className="empty-inline">Ainda não há ganhadores.</p>}
           </section>
+        </main>
+      ) : (
+        <main className="page games-page">
+          <ElementalBattleGame participants={gameParticipants} />
         </main>
       )}
 
