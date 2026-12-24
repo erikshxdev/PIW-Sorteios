@@ -800,7 +800,7 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 }
 
 
-/* Eliminations, champion spotlight and adaptive survivor camera */
+/* Champion confirmation, temporary eliminations and final ranking */
 .elemental-champion {
   align-items: center;
   flex-direction: column;
@@ -812,91 +812,108 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 .elemental-champion > div:nth-child(2) { max-width: 680px; }
 .elemental-champion h2 { font-size: clamp(22px,3vw,30px); }
 .elemental-champion-trophy { margin-left: 0; }
-.elemental-eliminated {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #2b3a4e;
+.elemental-ok-button {
+  min-width: 110px;
+  min-height: 40px;
+  margin-top: 5px;
+  justify-content: center;
+  font-size: 12px;
+  letter-spacing: .08em;
 }
-.elemental-eliminated-header {
+.elemental-battle-layout.is-finished { grid-template-columns: minmax(0,1fr); }
+.elemental-ranking {
+  margin-top: 14px;
+  padding: 18px;
+}
+.elemental-ranking-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 12px;
+  margin-bottom: 13px;
 }
-.elemental-eliminated-header h3 {
+.elemental-ranking-header h2 {
   margin: 4px 0 0;
-  color: #e2eaf2;
-  font-size: 12px;
+  color: #eaf0f5;
+  font-size: 17px;
 }
-.elemental-eliminated-count {
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid #633b44;
+.elemental-ranking-total {
+  padding: 6px 9px;
+  border: 1px solid #35475d;
   border-radius: 7px;
-  color: #f0a7ac;
-  background: #291b22;
-  font-size: 10px;
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
+  color: #aab9c9;
+  background: #121d2b;
+  font-size: 9px;
+  font-weight: 800;
 }
-.elemental-eliminated-list {
+.elemental-ranking-list {
   display: grid;
-  gap: 5px;
-  max-height: 270px;
+  gap: 6px;
+  max-height: 620px;
   overflow: auto;
-  padding-right: 3px;
+  padding-right: 4px;
   scrollbar-width: thin;
   scrollbar-color: #40536b transparent;
 }
-.elemental-eliminated-item {
+.elemental-ranking-row {
   display: grid;
-  grid-template-columns: 22px minmax(0,1fr) auto;
+  grid-template-columns: 42px 30px minmax(0,1fr) auto;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
-  padding: 7px 8px;
-  border: 1px solid #392d38;
-  border-radius: 7px;
-  background: linear-gradient(110deg,rgba(112,54,66,.16),rgba(17,26,38,.8));
+  gap: 10px;
+  min-height: 48px;
+  padding: 7px 10px;
+  border: 1px solid #2d3c50;
+  border-radius: 8px;
+  background: linear-gradient(100deg,#182434,#111a26);
 }
-.elemental-eliminated-symbol {
+.elemental-ranking-row.champion {
+  border-color: #856a3c;
+  background: linear-gradient(100deg,rgba(140,105,45,.23),#1b2028);
+  box-shadow: inset 0 0 0 1px rgba(226,187,107,.08);
+}
+.elemental-ranking-position {
+  color: #a9bacd;
+  font-size: 12px;
+  font-weight: 950;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.elemental-ranking-row.champion .elemental-ranking-position { color: #f1d38f; }
+.elemental-ranking-element {
   display: grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
-  border-radius: 6px;
-  background: #252333;
-  font-size: 13px;
-  filter: grayscale(.25);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #263448;
+  font-size: 16px;
 }
-.elemental-eliminated-name {
+.elemental-ranking-player {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.elemental-ranking-player strong {
   overflow: hidden;
-  color: #cbd4df;
-  font-size: 9px;
-  font-weight: 750;
+  color: #e3ebf4;
+  font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.elemental-eliminated-item small {
-  color: #8d7e88;
+.elemental-ranking-player small {
+  color: #8999ac;
+  font-size: 7px;
+  font-weight: 850;
+  letter-spacing: .06em;
+}
+.elemental-ranking-row.champion .elemental-ranking-player small { color: #e7c57d; }
+.elemental-ranking-status {
+  color: #8b98a8;
   font-size: 8px;
-  white-space: nowrap;
 }
-.elemental-eliminated-empty {
-  margin: 0;
-  padding: 12px 8px;
-  border: 1px dashed #344357;
-  border-radius: 7px;
-  color: #788ba0;
-  font-size: 9px;
-  text-align: center;
-}
-.elemental-arena-canvas { overflow: hidden; }
+.elemental-ranking-trophy { color: #edcf88; }
 @media (max-width: 700px) {
   .elemental-champion { gap: 9px; padding: 15px 12px; }
-  .elemental-eliminated-list { max-height: 220px; }
+  .elemental-ranking { padding: 12px; }
+  .elemental-ranking-row { grid-template-columns: 32px 26px minmax(0,1fr) auto; gap: 7px; padding: 7px; }
 }
