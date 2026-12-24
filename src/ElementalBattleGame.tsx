@@ -946,7 +946,7 @@ function ElementalArenaCanvas({ fighters, actions, status, turn, winnerId }: Ele
     }
     const targetZoom = livingFighters.length <= 1
       ? 3.4
-      : Math.min(3.4, Math.sqrt(SIMULATION_COUNT / livingFighters.length));
+      : Math.min(3.4, Math.sqrt(Math.max(1, fighters.length) / livingFighters.length));
     const spread = 1 / targetZoom;
     const points = new Map<string, { x: number; y: number }>();
     livingFighters.forEach((fighter, index) => {
