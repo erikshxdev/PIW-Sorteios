@@ -984,3 +984,100 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
   .elemental-ranking-status,
   .elemental-ranking-trophy { display: none; }
 }
+
+
+/* Expanded elemental arena and optional live log */
+.elemental-battle-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.elemental-arena-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.elemental-log-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 7px 11px;
+  border: 1px solid #536b7d;
+  border-radius: 8px;
+  color: #dce8ed;
+  background: linear-gradient(180deg, #233747, #172633);
+  font-size: 9px;
+  font-weight: 850;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.elemental-log-toggle:hover {
+  border-color: #8bc9b6;
+  color: #a9e9d0;
+  background: #203b3b;
+}
+.elemental-log-toggle:focus-visible {
+  outline: 2px solid #9ce7c9;
+  outline-offset: 2px;
+}
+.elemental-log-toggle.is-open {
+  border-color: #4f957c;
+  color: #a9e9d0;
+  background: #1b342f;
+}
+.elemental-log-toggle span {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: #b8c7d3;
+  background: rgba(4, 12, 20, .48);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.elemental-log-panel {
+  position: static;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 16px;
+  animation: elemental-log-in .2s ease both;
+}
+.elemental-log-panel .panel-title {
+  margin-bottom: 10px;
+}
+.elemental-log-list {
+  max-height: 248px;
+}
+@keyframes elemental-log-in {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 980px) {
+  .elemental-battle-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .elemental-arena-tools {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 700px) {
+  .elemental-arena-tools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .elemental-live-stats {
+    justify-content: flex-start;
+  }
+  .elemental-log-toggle {
+    min-height: 36px;
+  }
+  .elemental-log-panel {
+    padding: 12px;
+  }
+}
