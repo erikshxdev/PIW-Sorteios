@@ -199,7 +199,7 @@ export default function App() {
     return Array.from({ length: parsedTestCount }, (_, index) => ({
       id: "test-player-" + String(index + 1),
       name: "Player " + String(index + 1).padStart(3, "0"),
-      isSub: false,
+      isSub: (index + 1) % 5 === 0,
       returnRound: null,
       joinedAt: "test",
       isTest: true,
