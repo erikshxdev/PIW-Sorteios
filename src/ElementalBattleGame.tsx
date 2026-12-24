@@ -229,15 +229,17 @@ function resolveTurn(current: BattleState): BattleState {
   const actions: BattleAction[] = alive.map((attacker) => {
     const possibleTargets = alive.filter((fighter) => fighter.id !== attacker.id);
     const target = possibleTargets[randomInt(0, possibleTargets.length - 1)];
-    const power = effectiveness(attacker.elementId, target.elementId);
+    const attackTypeId = attacker.elementIds[randomInt(0, attacker.elementIds.length - 1)];
+    const power = getTypeEffectiveness(attackTypeId, target.elementIds);
     const targetCountFactor = (alive.length - 1) / alive.length;
     const damageVariation = 0.82 + Math.random() * 0.36;
     const baseDamage = current.baseDamage * targetCountFactor * damageVariation;
     return {
       attackerId: attacker.id,
       targetId: target.id,
+      attackTypeId,
       effectiveness: power,
-      damage: power === 0 ? 0 : Math.round(baseDamage * power * 100) / 100,
+      damage: power === 0 ? 0 : Math.round(baseDamage * power * 1.5 * 100) / 100,
     };
   });
 
@@ -302,8 +304,9 @@ function resolveTurn(current: BattleState): BattleState {
     if (!attacker || !target) {
       return { id: nextTurn * 100 + index, text: "Um ataque foi realizado.", kind: "normal" };
     }
-    const attackerElement = ELEMENT_BY_ID[attacker.elementId];
-    const targetElement = ELEMENT_BY_ID[target.elementId];
+    const attackElement = ELEMENT_BY_ID[action.attackTypeId];
+    const attackerTypes = formatTyping(attacker.elementIds);
+    const targetTypes = formatTyping(target.elementIds);
     const kind = action.effectiveness === 0
       ? "immune"
       : action.effectiveness > 1
@@ -312,9 +315,8 @@ function resolveTurn(current: BattleState): BattleState {
           ? "resisted"
           : "normal";
     const text = action.effectiveness === 0
-      ? attacker.name + " (" + attackerElement.name + ") atacou " + target.name + ", mas " + targetElement.name + " é imune!"
-      : attacker.name + " → " + target.name + ": -" + formatDamage(action.damage) + " HP" +
-        (action.effectiveness > 1 ? " (super efetivo)" : action.effectiveness < 1 ? " (resistido)" : "");
+      ? attacker.name + " (" + attackerTypes + ") usou " + attackElement.name + " contra " + target.name + " (" + targetTypes + "), mas o alvo é imune (0×)!"
+      : attacker.name + " (" + attackerTypes + ") usou " + attackElement.name + " em " + target.name + " (" + targetTypes + "): -" + formatDamage(action.damage) + " HP (" + formatMultiplier(action.effectiveness) + ")";
     return { id: nextTurn * 100 + index, text, kind };
   });
 
@@ -1317,7 +1319,7 @@ export default function ElementalBattleGame({ participants }: Props) {
     const fighters: Fighter[] = activeParticipants.map((participant) => ({
       id: participant.id,
       name: participant.name,
-      elementId: randomElement().id,
+      elementIds: assignRandomTyping(),
       hp: 100,
       alive: true,
       eliminatedAtTurn: null,
@@ -1334,7 +1336,7 @@ export default function ElementalBattleGame({ participants }: Props) {
       actionSummary: "Preparando ataques simultâneos...",
       log: [{
         id: -1,
-        text: "Os " + fighters.length + " combatentes receberam elementos aleatórios. Duração escolhida: " + selectedDuration + " minuto(s). Dano base: " + baseDamage + " HP por ataque.",
+        text: "Os " + fighters.length + " combatentes receberam 1 tipo (70%) ou 2 tipos (30%), sorteados entre combinações oficiais. Duração escolhida: " + selectedDuration + " minuto(s). Dano base: " + baseDamage + " HP por ataque.",
         kind: "normal",
       }],
       action: null,
