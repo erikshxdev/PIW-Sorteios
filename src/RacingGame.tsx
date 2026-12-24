@@ -801,7 +801,7 @@ export default function RacingGame({ participants, chatConnected }: Props) {
           {race && race.status === "paused" && (
             <button type="button" className="racing-secondary-button" onClick={togglePause}><Play size={15} /> Continuar</button>
           )}
-          {race && race.status !== "countdown" && (
+          {race && race.status !== "countdown" && race.status !== "finished" && (
             <button type="button" className="racing-secondary-button" onClick={resetRace}><RotateCcw size={15} /> Nova corrida</button>
           )}
           {!race && (
