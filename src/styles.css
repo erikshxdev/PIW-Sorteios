@@ -630,3 +630,97 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 @media (prefers-reduced-motion: reduce) {
   .elemental-fighter, .elemental-champion { animation: none !important; transition: none !important; }
 }
+
+
+/* Dense 50-player simulation controls and arena tokens */
+.elemental-setup { display: grid; gap: 8px; min-width: 0; flex: 1; }
+.elemental-source-switch { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.elemental-source-switch button {
+  padding: 7px 10px; border: 1px solid #34455b; border-radius: 7px;
+  color: #9baabd; background: #121c29; font-size: 9px; font-weight: 750;
+}
+.elemental-source-switch button:hover { border-color: #66819d; color: #d9e3ed; }
+.elemental-source-switch button.selected {
+  border-color: #43866d; color: #91e5c5; background: #183127;
+  box-shadow: inset 0 0 0 1px rgba(102,205,167,.08);
+}
+.elemental-duration-control {
+  display: grid; grid-template-columns: auto minmax(100px,150px); align-items: center;
+  gap: 5px 11px; width: fit-content; margin-top: 5px;
+}
+.elemental-duration-control > span { color: #c4d0dd; font-size: 9px; font-weight: 800; }
+.elemental-duration-control select {
+  padding: 7px 9px; border: 1px solid #3a4b61; border-radius: 7px;
+  color: #e5edf5; background: #101a27; color-scheme: dark; font-size: 9px;
+}
+.elemental-duration-control small { grid-column: 1 / -1; color: #788ba1; font-size: 8px; }
+.elemental-fighter-grid {
+  grid-template-columns: repeat(10,minmax(0,1fr));
+  gap: 6px;
+  max-height: 620px;
+  padding: 3px 4px 5px 2px;
+}
+.elemental-fighter {
+  display: flex; align-items: center; flex-direction: column; justify-content: flex-start;
+  min-height: 100px; padding: 7px 4px 6px; border-radius: 9px;
+  background: linear-gradient(155deg,color-mix(in srgb,var(--fighter-color) 10%,#182332),#111a26 75%);
+}
+.elemental-fighter-state-dot {
+  position: absolute; top: 6px; right: 6px; width: 6px; height: 6px;
+  border-radius: 50%; box-shadow: 0 0 0 2px #15202c;
+}
+.elemental-fighter-state-dot.alive { background: #71d5aa; }
+.elemental-fighter-state-dot.defeated { background: #806c70; }
+.elemental-fighter-avatar-wrap {
+  position: relative; display: grid; place-items: center; width: 35px; height: 35px;
+  margin-top: 1px;
+}
+.elemental-fighter-avatar {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: color-mix(in srgb,var(--fighter-color) 15%,#0e1825);
+  font-size: 21px; line-height: 1;
+}
+.elemental-fighter-element-badge {
+  position: absolute; top: -5px; right: -8px; display: grid; place-items: center;
+  width: 17px; height: 17px; border: 1px solid color-mix(in srgb,var(--fighter-color) 70%,#fff);
+  border-radius: 50%; color: #101721; background: var(--fighter-color);
+  box-shadow: 0 2px 8px rgba(0,0,0,.35); font-size: 10px; line-height: 1;
+}
+.elemental-fighter-name {
+  max-width: 100%; margin-top: 5px; color: #e4ebf3; font-size: 8px;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.elemental-fighter-element {
+  display: block; margin-top: 1px; overflow: hidden; max-width: 100%;
+  color: var(--fighter-color); font-size: 7px; font-weight: 850;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.elemental-fighter .elemental-hp-track {
+  flex: 0 0 auto; width: 78%; height: 4px; margin-top: 5px;
+}
+.elemental-fighter-hp {
+  margin-top: 2px; color: #a6b3c2; font-size: 7px; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.elemental-fighter .elemental-winner-tag {
+  gap: 3px; margin-top: 4px; font-size: 6px;
+}
+.elemental-fighter.is-defeated .elemental-fighter-avatar { filter: grayscale(1); }
+.elemental-last-action small { margin-left: 2px; }
+.elemental-live-stats span { white-space: nowrap; }
+@media (max-width: 1150px) {
+  .elemental-fighter-grid { grid-template-columns: repeat(8,minmax(0,1fr)); }
+}
+@media (max-width: 980px) {
+  .elemental-fighter-grid { grid-template-columns: repeat(10,minmax(0,1fr)); }
+}
+@media (max-width: 700px) {
+  .elemental-controls { align-items: stretch; flex-direction: column; }
+  .elemental-setup { width: 100%; }
+  .elemental-duration-control { width: 100%; grid-template-columns: 1fr 120px; }
+  .elemental-source-switch button { flex: 1; }
+  .elemental-fighter-grid { grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
+  .elemental-fighter { min-height: 94px; padding: 6px 3px; }
+  .elemental-fighter-avatar-wrap { width: 32px; height: 32px; }
+  .elemental-fighter-avatar { width: 29px; height: 29px; font-size: 19px; }
+}
