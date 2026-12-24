@@ -924,3 +924,63 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
   font-size: 9px;
   line-height: 1.5;
 }
+
+/* Dual typing labels and updated ranking columns */
+.elemental-champion-types {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 8px 0 5px;
+}
+.elemental-champion-types span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 20px;
+  background: rgba(10,18,28,.72);
+  font-size: 11px;
+  font-weight: 850;
+  box-shadow: 0 2px 12px rgba(0,0,0,.16);
+}
+.elemental-ranking-row {
+  grid-template-columns: 42px 36px minmax(92px,auto) minmax(0,1fr) auto;
+}
+.elemental-ranking-element {
+  min-width: 36px;
+  width: auto;
+  padding: 0 3px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.elemental-ranking-type-name {
+  min-width: 0;
+  color: #b7c6d6;
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.elemental-ranking-row.champion .elemental-ranking-type-name {
+  color: #ead08d;
+}
+@media (max-width: 700px) {
+  .elemental-ranking-row {
+    grid-template-columns: 29px 34px minmax(76px,auto) minmax(0,1fr);
+    gap: 5px;
+  }
+  .elemental-ranking-type-name {
+    grid-column: 3;
+    font-size: 8px;
+    white-space: normal;
+  }
+  .elemental-ranking-player {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .elemental-ranking-position { grid-row: 1; }
+  .elemental-ranking-element { grid-row: 1; }
+  .elemental-ranking-status,
+  .elemental-ranking-trophy { display: none; }
+}
