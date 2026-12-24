@@ -1167,43 +1167,8 @@ td { padding: 12px 10px; border-bottom: 1px solid rgba(48,65,86,.6); color: #a9b
 .test-mode-count strong { color: #8fe1bd; font-size: 9px; }
 .test-mode-warning { color: #e9bd80; font-size: 9px; }
 .test-mode-notice { color: #8fd5b2; font-size: 9px; }
-.games-switcher {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 15px;
-  padding: 10px;
-}
-.games-switch-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 8px 12px;
-  border: 1px solid #314155;
-  border-radius: 8px;
-  color: #a7b4c3;
-  background: #141f2c;
-  font-size: 10px;
-  font-weight: 800;
-  cursor: pointer;
-}
-.games-switch-button:hover,
-.games-switch-button.active {
-  border-color: #45856e;
-  color: #a6ebcb;
-  background: #183128;
-}
-.games-test-pill {
-  margin-left: auto;
-  padding: 6px 9px;
-  border: 1px solid #426e5a;
-  border-radius: 20px;
-  color: #9de3bf;
-  background: #172c23;
-  font-size: 8px;
-  font-weight: 850;
+@media (max-width: 700px) {
+  .test-mode-main { align-items: flex-start; flex-direction: column; }
 }
 @media (max-width: 700px) {
   .test-mode-main { align-items: flex-start; flex-direction: column; }
