@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, Swords, Trophy, Users, Zap } from "lucide-react";
 
 type ElementId =
-  | "fire" | "water" | "shadow" | "earth" | "psychic" | "electric"
-  | "plant" | "ice" | "fairy" | "flying" | "steel" | "poison";
+  | "normal" | "fire" | "water" | "electric" | "plant" | "ice"
+  | "fighting" | "poison" | "earth" | "flying" | "psychic" | "bug"
+  | "rock" | "ghost" | "dragon" | "shadow" | "steel" | "fairy";
 
 interface ElementInfo {
   id: ElementId;
@@ -21,7 +22,7 @@ interface BattleParticipant {
 interface Fighter {
   id: string;
   name: string;
-  elementId: ElementId;
+  elementIds: ElementId[];
   hp: number;
   alive: boolean;
   eliminatedAtTurn: number | null;
@@ -37,6 +38,7 @@ interface BattleLogEntry {
 interface BattleAction {
   attackerId: string;
   targetId: string;
+  attackTypeId: ElementId;
   effectiveness: number;
   damage: number;
 }
@@ -62,49 +64,98 @@ const TURN_INTERVAL_MS = 650;
 const SIMULATION_COUNT = 50;
 
 const ELEMENTS: ElementInfo[] = [
-  { id: "fire", name: "Fogo", symbol: "🔥", color: "#f07845", description: "Queimadura e pressão ofensiva." },
-  { id: "water", name: "Água", symbol: "💧", color: "#50a8ed", description: "Fluxo e adaptação." },
-  { id: "shadow", name: "Sombrio", symbol: "🌑", color: "#9a79d7", description: "Energia das sombras." },
-  { id: "earth", name: "Terra", symbol: "🪨", color: "#c59a62", description: "Resistência e impacto." },
-  { id: "psychic", name: "Psíquico", symbol: "🔮", color: "#de78b4", description: "Poder mental." },
-  { id: "electric", name: "Elétrico", symbol: "⚡", color: "#e8c64e", description: "Velocidade e descarga." },
-  { id: "plant", name: "Planta", symbol: "🌿", color: "#72bd73", description: "Natureza e crescimento." },
-  { id: "ice", name: "Gelo", symbol: "❄️", color: "#79cbd5", description: "Frio e congelamento." },
-  { id: "fairy", name: "Fada", symbol: "✨", color: "#ebd17e", description: "Magia e encantamento." },
-  { id: "flying", name: "Voador", symbol: "🪽", color: "#8fc6b7", description: "Agilidade e domínio dos céus." },
-  { id: "steel", name: "Aço", symbol: "⚙️", color: "#9ca9bb", description: "Defesa e precisão." },
-  { id: "poison", name: "Veneno", symbol: "☠️", color: "#a58ac8", description: "Toxinas e desgaste." },
+  { id: "normal", name: "Normal", symbol: "⭐", color: "#a8a77a", description: "Equilíbrio e versatilidade." },
+  { id: "fire", name: "Fogo", symbol: "🔥", color: "#ee8130", description: "Calor e força explosiva." },
+  { id: "water", name: "Água", symbol: "💧", color: "#6390f0", description: "Fluxo e adaptação." },
+  { id: "electric", name: "Elétrico", symbol: "⚡", color: "#f7d02c", description: "Energia e velocidade." },
+  { id: "plant", name: "Planta", symbol: "🌿", color: "#7ac74c", description: "Natureza e crescimento." },
+  { id: "ice", name: "Gelo", symbol: "❄️", color: "#96d9d6", description: "Frio e congelamento." },
+  { id: "fighting", name: "Lutador", symbol: "🥊", color: "#c22e28", description: "Força física e técnica." },
+  { id: "poison", name: "Veneno", symbol: "☠️", color: "#a33ea1", description: "Toxinas e desgaste." },
+  { id: "earth", name: "Terra", symbol: "🌍", color: "#e2bf65", description: "Solo, rocha e tremores." },
+  { id: "flying", name: "Voador", symbol: "🪽", color: "#a98ff3", description: "Agilidade e domínio dos céus." },
+  { id: "psychic", name: "Psíquico", symbol: "🔮", color: "#f95587", description: "Poder mental." },
+  { id: "bug", name: "Inseto", symbol: "🐛", color: "#a6b91a", description: "Instinto e adaptação." },
+  { id: "rock", name: "Pedra", symbol: "🪨", color: "#b6a136", description: "Defesa e impacto." },
+  { id: "ghost", name: "Fantasma", symbol: "👻", color: "#735797", description: "Mistério e energia espiritual." },
+  { id: "dragon", name: "Dragão", symbol: "🐉", color: "#6f35fc", description: "Poder ancestral." },
+  { id: "shadow", name: "Sombrio", symbol: "🌑", color: "#705746", description: "Astúcia e energia das sombras." },
+  { id: "steel", name: "Aço", symbol: "⚙️", color: "#b7b7ce", description: "Resistência e precisão." },
+  { id: "fairy", name: "Fada", symbol: "✨", color: "#d685ad", description: "Magia e encantamento." },
 ];
 
 const ELEMENT_BY_ID = Object.fromEntries(ELEMENTS.map((element) => [element.id, element])) as Record<ElementId, ElementInfo>;
 
-// Values are the damage multiplier for the attacking element against the target element.
-// 0 = immune, 0.5 = resisted, 1 = normal, 2 = super effective.
+// Multipliers follow the modern Pokémon type chart.
 const TYPE_CHART: Record<ElementId, Partial<Record<ElementId, number>>> = {
-  fire: { plant: 2, ice: 2, steel: 2, water: 0.5 },
-  water: { fire: 2, earth: 2, plant: 0.5 },
-  shadow: { psychic: 2, fairy: 0.5 },
-  earth: { electric: 2, fire: 2, poison: 2, steel: 2, flying: 0, plant: 0.5 },
-  psychic: { poison: 2, shadow: 0, steel: 0.5 },
-  electric: { water: 2, flying: 2, earth: 0, plant: 0.5 },
-  plant: { water: 2, earth: 2, fire: 0.5, ice: 0.5, poison: 0.5, flying: 0.5, steel: 0.5 },
-  ice: { plant: 2, earth: 2, flying: 2, fire: 0.5, water: 0.5, steel: 0.5 },
-  fairy: { shadow: 2, poison: 0.5, steel: 0.5 },
-  flying: { plant: 2, electric: 0.5, ice: 0.5, steel: 0.5 },
-  steel: { ice: 2, fairy: 2, fire: 0.5, water: 0.5, electric: 0.5 },
-  poison: { plant: 2, fairy: 2, steel: 0, earth: 0.5 },
+  normal: { rock: 0.5, ghost: 0, steel: 0.5 },
+  fire: { fire: 0.5, water: 0.5, rock: 0.5, dragon: 0.5, plant: 2, ice: 2, bug: 2, steel: 2 },
+  water: { water: 0.5, plant: 0.5, dragon: 0.5, fire: 2, earth: 2, rock: 2 },
+  electric: { electric: 0.5, plant: 0.5, dragon: 0.5, water: 2, flying: 2, earth: 0 },
+  plant: { fire: 0.5, plant: 0.5, poison: 0.5, flying: 0.5, bug: 0.5, dragon: 0.5, steel: 0.5, water: 2, earth: 2, rock: 2 },
+  ice: { fire: 0.5, water: 0.5, ice: 0.5, steel: 0.5, plant: 2, earth: 2, flying: 2, dragon: 2 },
+  fighting: { poison: 0.5, flying: 0.5, psychic: 0.5, bug: 0.5, fairy: 0.5, normal: 2, ice: 2, rock: 2, shadow: 2, steel: 2, ghost: 0 },
+  poison: { poison: 0.5, earth: 0.5, rock: 0.5, ghost: 0.5, plant: 2, fairy: 2, steel: 0 },
+  earth: { plant: 0.5, bug: 0.5, fire: 2, electric: 2, poison: 2, rock: 2, steel: 2, flying: 0 },
+  flying: { electric: 0.5, rock: 0.5, steel: 0.5, plant: 2, fighting: 2, bug: 2 },
+  psychic: { psychic: 0.5, steel: 0.5, shadow: 0, fighting: 2, poison: 2 },
+  bug: { fire: 0.5, fighting: 0.5, poison: 0.5, flying: 0.5, ghost: 0.5, steel: 0.5, fairy: 0.5, plant: 2, psychic: 2, shadow: 2 },
+  rock: { fighting: 0.5, earth: 0.5, steel: 0.5, fire: 2, ice: 2, flying: 2, bug: 2 },
+  ghost: { normal: 0, shadow: 0.5, ghost: 2, psychic: 2 },
+  dragon: { steel: 0.5, fairy: 0, dragon: 2 },
+  shadow: { fighting: 0.5, shadow: 0.5, fairy: 0.5, psychic: 2, ghost: 2 },
+  steel: { fire: 0.5, water: 0.5, electric: 0.5, steel: 0.5, ice: 2, rock: 2, fairy: 2 },
+  fairy: { fire: 0.5, poison: 0.5, steel: 0.5, fighting: 2, dragon: 2, shadow: 2 },
 };
+
+// These nine double-type combinations have not been used by any Pokémon form.
+function typePairKey(first: ElementId, second: ElementId): string {
+  return [first, second].sort().join("|");
+}
+const UNUSED_DUAL_COMBINATIONS = new Set([
+  "normal|rock",
+  "normal|bug",
+  "normal|steel",
+  "ice|normal",
+  "ice|poison",
+  "fairy|earth",
+  "ghost|rock",
+  "bug|dragon",
+  "fairy|fire",
+]);
+
+function assignRandomTyping(): ElementId[] {
+  const primary = ELEMENTS[randomInt(0, ELEMENTS.length - 1)].id;
+  if (Math.random() >= 0.3) return [primary];
+
+  const validSecondary = ELEMENTS.filter((element) =>
+    element.id !== primary && !UNUSED_DUAL_COMBINATIONS.has(typePairKey(primary, element.id)),
+  );
+  if (!validSecondary.length) return [primary];
+  return [primary, validSecondary[randomInt(0, validSecondary.length - 1)].id];
+}
+
+function getTypeEffectiveness(attackingType: ElementId, defendingTypes: ElementId[]): number {
+  return defendingTypes.reduce(
+    (multiplier, defendingType) => multiplier * (TYPE_CHART[attackingType][defendingType] ?? 1),
+    1,
+  );
+}
+
+function formatTyping(typeIds: ElementId[]): string {
+  return typeIds.map((id) => ELEMENT_BY_ID[id].name).join("/");
+}
+
+function formatTypingSymbols(typeIds: ElementId[]): string {
+  return typeIds.map((id) => ELEMENT_BY_ID[id].symbol).join("");
+}
+
+function formatMultiplier(value: number): string {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value) + "×";
+}
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function randomElement(): ElementInfo {
-  return ELEMENTS[randomInt(0, ELEMENTS.length - 1)];
-}
-
-function effectiveness(attacker: ElementId, target: ElementId): number {
-  return TYPE_CHART[attacker][target] ?? 1;
 }
 
 function appendLog(log: BattleLogEntry[], entry: BattleLogEntry): BattleLogEntry[] {
@@ -112,10 +163,23 @@ function appendLog(log: BattleLogEntry[], entry: BattleLogEntry): BattleLogEntry
 }
 
 function averageTypeEffectiveness(): number {
-  const values = ELEMENTS.flatMap((attacker) =>
-    ELEMENTS.map((target) => effectiveness(attacker.id, target.id)),
+  const singleValues = ELEMENTS.flatMap((attacker) =>
+    ELEMENTS.map((target) => getTypeEffectiveness(attacker.id, [target.id])),
   );
-  return values.reduce((total, value) => total + value, 0) / values.length;
+  const legalPairs: ElementId[][] = [];
+  for (let first = 0; first < ELEMENTS.length; first++) {
+    for (let second = first + 1; second < ELEMENTS.length; second++) {
+      const a = ELEMENTS[first].id;
+      const b = ELEMENTS[second].id;
+      if (!UNUSED_DUAL_COMBINATIONS.has(typePairKey(a, b))) legalPairs.push([a, b]);
+    }
+  }
+  const dualValues = ELEMENTS.flatMap((attacker) =>
+    legalPairs.map((targetTypes) => getTypeEffectiveness(attacker.id, targetTypes)),
+  );
+  const singleAverage = singleValues.reduce((sum, value) => sum + value, 0) / singleValues.length;
+  const dualAverage = dualValues.reduce((sum, value) => sum + value, 0) / dualValues.length;
+  return singleAverage * 0.7 + dualAverage * 0.3;
 }
 
 function calculateBaseDamage(durationMinutes: number): number {
@@ -123,7 +187,8 @@ function calculateBaseDamage(durationMinutes: number): number {
   // Everyone attacks once per wave. The expected incoming hits per fighter are
   // close to one per wave; the margin compensates for immunities and overkill.
   const expectedEffectiveness = averageTypeEffectiveness();
-  return Math.max(0.01, Math.round((100 / (plannedRounds * expectedEffectiveness)) * 1.35 * 1000) / 1000);
+  // Every simulated strike uses one of the attacker's own types, so it receives STAB.
+  return Math.max(0.01, Math.round((100 / (plannedRounds * expectedEffectiveness * 1.5)) * 1.35 * 1000) / 1000);
 }
 
 function formatDamage(value: number): string {
