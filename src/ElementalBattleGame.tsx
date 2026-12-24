@@ -284,13 +284,6 @@ function resolveTurn(current: BattleState): BattleState {
   };
 }
 
-function typeEffectLabel(value: number): string {
-  if (value === 0) return "Imune";
-  if (value > 1) return "Super efetivo";
-  if (value < 1) return "Resistido";
-  return "Normal";
-}
-
 export default function ElementalBattleGame({ participants }: Props) {
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [showRules, setShowRules] = useState(false);
